@@ -151,12 +151,18 @@
           <option value="premium_strawberry">Strawberry Premium Donut</option>
           <option value="premium_blueberry">Blueberry Premium Donut</option>
         </optgroup>
+        <option value="mixed_assorted">Mixed Assorted Box — Bomboloni + Ring + Premium</option>
         <option value="custom">Custom / Other Donut Order</option>
       </select>
     </label>
     <label>Pieces
       <select id="donutQty"></select>
     </label>
+    <div class="subsection" id="mixedDonutBuilder" hidden>
+      <div class="subsection-head"><div><b>Mixed Assorted Box</b><div class="small">Add Bomboloni, Ring and Premium donuts into the same box.</div></div></div>
+      <div id="mixedDonutPieces" class="selected-addons"></div>
+      <button id="addMixedDonutPiece" type="button" class="secondary">+ Add Donut Piece</button>
+    </div>
     <div class="subsection">
       <div class="subsection-head"><div><b>Premium Donut Menu</b><div class="small">Quick-select premium options will appear here after your premium menu is uploaded and synced.</div></div></div>
       <div id="premiumDonutMenu"></div>
@@ -290,7 +296,10 @@
   <div class="card">
     <div class="small">Christmas, Valentine’s Day, New Year and other limited menus. Reuse your existing recipes and add only what changes.</div>
   </div>
-  <button id="addSeasonalMenuBtn" class="wide">+ Create Seasonal Menu</button>
+  <div class="action-row">
+    <button id="addSeasonalMenuBtn">+ Create Seasonal Menu</button>
+    <button id="createSeasonalOrderBtn">Create Seasonal Order</button>
+  </div>
   <div id="seasonalMenusList" class="list"></div>
 </section>
 
@@ -452,6 +461,6 @@
   <button data-go="sync">Sync</button>
 </nav>
 
-<script src="app.js?v=49"></script>
+<script src="app.js?v=50"></script>
 </body>
 </html>
