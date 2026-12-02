@@ -351,7 +351,12 @@
       <label>Date<input id="purDate" type="date"></label>
       <label>Time<input id="purTime" type="time" lang="en-GB" step="60"></label>
     </div>
-    <label>Receipt / Invoice / Docket Number<input id="purInvoice" placeholder="Receipt or invoice reference"></label>
+    <label>Receipt / Invoice / Docket Number
+      <div class="action-row compact">
+        <input id="purInvoice" placeholder="Receipt or invoice reference" style="flex:1">
+        <button id="scanPurInvoice" type="button" class="secondary">Scan Barcode / QR</button>
+      </div>
+    </label>
     <label>Paid With<select id="purPaidWith"></select></label>
     <div class="two">
       <label>GST Paid ($)<input id="purGST" type="number" min="0" step="0.01" value="0"></label>
@@ -468,6 +473,6 @@
   <button data-go="sync">Sync</button>
 </nav>
 
-<script src="app.js?v=53"></script>
+<script src="app.js?v=54"></script>
 </body>
 </html>
