@@ -1,4 +1,4 @@
 {
-  "version": "53.0.0",
-  "name": "Purchase running totals, smart ingredient matching, usage labels, and multi-box donut orders"
+  "version": "54.0.0",
+  "name": "Receipt barcode and QR scanner for purchase entry"
 }
