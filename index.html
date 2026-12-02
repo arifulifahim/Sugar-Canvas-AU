@@ -138,6 +138,7 @@
     <button class="secondary" id="donutAddCustomer">+ Add Customer</button>
     <label>Product
       <select id="donutKind">
+        <option value="none">Choose box type…</option>
         <optgroup label="Classic Donuts">
           <option value="bomboloni">Bomboloni Assorted</option>
           <option value="ring_glazed">Original Glazed Ring Donuts</option>
@@ -162,6 +163,11 @@
       <div class="subsection-head"><div><b>Mixed Assorted Box</b><div class="small">Add Bomboloni, Ring and Premium donuts into the same box.</div></div></div>
       <div id="mixedDonutPieces" class="selected-addons"></div>
       <button id="addMixedDonutPiece" type="button" class="secondary">+ Add Donut Piece</button>
+    </div>
+    <div class="subsection">
+      <div class="subsection-head"><div><b>Boxes in this order</b><div class="small">Add Box 1, Box 2, Box 3… then save one quotation.</div></div></div>
+      <div id="donutBoxesList" class="selected-addons"></div>
+      <button id="addCurrentDonutBox" type="button" class="secondary">+ Add Current Box</button>
     </div>
     <div class="subsection">
       <div class="subsection-head"><div><b>Premium Donut Menu</b><div class="small">Quick-select premium options will appear here after your premium menu is uploaded and synced.</div></div></div>
@@ -358,6 +364,7 @@
   <div class="card">
     <div class="list-top"><b>Items Bought</b><button id="openPurchaseItemDialog" type="button" class="secondary">+ Add Item</button></div>
     <div id="purItemsList"></div>
+    <div class="receipt-line strong" style="margin-top:12px"><span>Items Total</span><b id="purItemsTotal">$0.00</b></div>
   </div>
 
   <button id="savePurchaseBtn" class="wide">Save Purchase</button>
@@ -461,6 +468,6 @@
   <button data-go="sync">Sync</button>
 </nav>
 
-<script src="app.js?v=52"></script>
+<script src="app.js?v=53"></script>
 </body>
 </html>
