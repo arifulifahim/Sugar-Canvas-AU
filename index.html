@@ -33,6 +33,7 @@
     <div class="muted">Quotes, orders, customers, recipes and 30-day history on your phone.</div>
   </div>
   <div class="home-grid">
+    <button class="tile" id="newOrderHomeBtn"><span>🛒</span><b>New Order</b></button>
     <button class="tile" data-go="cake"><span>🎂</span><b>New Cake Quote</b></button>
     <button class="tile" data-go="donut"><span>🍩</span><b>New Donut Quote</b></button>
     <button class="tile" data-go="brownie"><span>🍫</span><b>New Brownie Quote</b></button>
@@ -44,6 +45,40 @@
     <button class="tile" data-go="sync"><span>↕</span><b>Sync</b></button>
   </div>
   <div class="summary" id="homeSummary"></div>
+</section>
+
+<section id="orderCart" class="page">
+  <div class="page-head"><button class="back" data-go="home">←</button><h1>New Order</h1></div>
+  <div class="card form">
+    <label>Customer<select id="cartCustomer"></select></label>
+    <button id="cartAddCustomer" class="secondary" type="button">+ Add Customer</button>
+    <div class="small">Choose the customer once, then add different products into the same order.</div>
+  </div>
+  <div class="card">
+    <div class="detail-section-title">Add Item</div>
+    <div class="action-row">
+      <button id="cartAddCake" type="button">+ Cake</button>
+      <button id="cartAddDonut" type="button">+ Donut</button>
+      <button id="cartAddBrownie" type="button">+ Brownie</button>
+      <button id="cartAddSeasonal" type="button">+ Seasonal</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="list-top"><b>Items in this order</b><span id="cartItemCount" class="status">0</span></div>
+    <div id="orderCartItems"></div>
+  </div>
+  <div class="card form">
+    <label>Delivery date<input id="cartDate" type="date"></label>
+    <label>Delivery needed?<select id="cartDeliveryNeeded"><option value="no">No — Pickup</option><option value="yes">Yes — Delivery</option></select></label>
+    <label id="cartDeliveryChargeWrap" hidden>Delivery charge ($)<input id="cartDeliveryCharge" type="number" min="0" step="0.50" value="0"></label>
+    <label>Deposit ($)<input id="cartDeposit" type="number" min="0" step="0.50" value="0"></label>
+  </div>
+  <div class="price-card" id="orderCartTotals"></div>
+  <div class="action-row">
+    <button id="cartSaveQuote" type="button">Save Quotation</button>
+    <button id="cartConfirmOrder" type="button">Confirm Order</button>
+  </div>
+  <button id="cartCancel" class="secondary wide" type="button">Cancel New Order</button>
 </section>
 
 <section id="cake" class="page">
@@ -485,6 +520,6 @@
   <button data-go="sync">Sync</button>
 </nav>
 
-<script src="app.js?v=55"></script>
+<script src="app.js?v=56"></script>
 </body>
 </html>
