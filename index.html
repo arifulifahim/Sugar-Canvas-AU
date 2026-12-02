@@ -226,6 +226,7 @@
 
 <section id="orders" class="page">
   <div class="page-head"><button class="back" data-go="home">←</button><h1>Orders</h1></div>
+  <button id="combineQuotesBtn" class="wide" type="button">Combine Quotations</button>
   <div class="filters">
     <input id="orderSearch" placeholder="Search customer or order...">
     <select id="orderFilter">
@@ -379,16 +380,27 @@
 <dialog id="purchaseItemDialog" class="modal-card">
   <form method="dialog" class="form">
     <h2>Add Purchased Item</h2>
-    <label>Ingredient<select id="purIngredient"></select></label>
-    <button id="purNewIngredient" type="button" class="secondary">+ New Ingredient</button>
+    <label>Item Type
+      <select id="purItemType">
+        <option>Ingredient</option>
+        <option>Packaging</option>
+        <option>Tool / Equipment</option>
+        <option>Other Business Supply</option>
+      </select>
+    </label>
+    <div id="purCatalogWrap">
+      <label id="purCatalogLabel">Ingredient<select id="purIngredient"></select></label>
+      <button id="purNewIngredient" type="button" class="secondary">+ New Ingredient</button>
+    </div>
+    <label id="purFreeNameWrap" hidden>Item Name<input id="purFreeItemName" placeholder="e.g. Donut cutter, gloves, labels"></label>
     <div class="two">
-      <label>Packs Bought<input id="purPacks" type="number" min="0.01" step="1" value="1"></label>
+      <label>Packs / Quantity Bought<input id="purPacks" type="number" min="0.01" step="1" value="1"></label>
       <label>Size Per Pack<input id="purPackSize" type="number" min="0.01" step="0.01"></label>
     </div>
-    <label>Unit<select id="purUnit"><option>g</option><option>kg</option><option>ml</option><option>L</option><option>pcs</option></select></label>
-    <div class="small">Total stock: <b id="purTotalQty">0</b></div>
-    <label>Amount Paid For All Packs ($)<input id="purAmount" type="number" min="0" step="0.01"></label>
-    <label class="checkline"><input id="purUpdatePrice" type="checkbox" checked> Update current recipe price</label>
+    <label>Unit<select id="purUnit"><option>g</option><option>kg</option><option>ml</option><option>L</option><option>pcs</option><option>each</option></select></label>
+    <div class="small">Total quantity: <b id="purTotalQty">0</b></div>
+    <label>Amount Paid For All ($)<input id="purAmount" type="number" min="0" step="0.01"></label>
+    <label class="checkline" id="purUpdatePriceWrap"><input id="purUpdatePrice" type="checkbox" checked> <span id="purUpdatePriceText">Update current recipe price</span></label>
     <div class="action-row compact">
       <button id="cancelPurchaseItem" type="button" class="secondary">Cancel</button>
       <button id="purAddItem" type="button">Add Item</button>
@@ -473,6 +485,6 @@
   <button data-go="sync">Sync</button>
 </nav>
 
-<script src="app.js?v=54"></script>
+<script src="app.js?v=55"></script>
 </body>
 </html>
