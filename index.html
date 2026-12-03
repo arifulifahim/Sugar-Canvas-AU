@@ -79,10 +79,10 @@
 </section>
 
 <section id="cake" class="page">
-  <div class="page-head"><button class="back" data-go="home">←</button><h1>Cake Quote</h1></div>
+  <div class="page-head"><button class="back product-back" data-go="home">←</button><h1 id="cakePageTitle">Cake Quote</h1></div>
   <div class="card form">
-    <label>Customer<select id="cakeCustomer"></select></label>
-    <button class="secondary" id="cakeAddCustomer">+ Add Customer</button>
+    <div id="cakeCustomerBlock"><label>Customer<select id="cakeCustomer"></select></label>
+    <button class="secondary" id="cakeAddCustomer">+ Add Customer</button></div>
 
     <label>Cake<select id="cakeRecipe"></select></label>
     <div class="two">
@@ -109,7 +109,7 @@
       <button class="secondary" id="addCustomAddon">+ Other / Custom Add-On</button>
     </div>
 
-    <label>Delivery date<input id="cakeDate" type="date"></label>
+    <div id="cakeOrderFields"><label>Delivery date<input id="cakeDate" type="date"></label>
     <label>Delivery needed?
       <select id="cakeDeliveryNeeded">
         <option value="no">No — Pickup</option>
@@ -118,7 +118,7 @@
     </label>
     <label id="cakeDeliveryChargeWrap" hidden>Delivery charge ($)
       <input id="cakeDeliveryCharge" type="number" value="0" min="0" step="0.50">
-    </label>
+    </label></div>
     <label>Notes<textarea id="cakeNote" rows="3" placeholder="Colour, writing, customer request..."></textarea></label>
   </div>
 
@@ -164,10 +164,10 @@
 </section>
 
 <section id="donut" class="page">
-  <div class="page-head"><button class="back" data-go="home">←</button><h1>Donut Quote</h1></div>
+  <div class="page-head"><button class="back product-back" data-go="home">←</button><h1 id="donutPageTitle">Donut Quote</h1></div>
   <div class="card form">
-    <label>Customer<select id="donutCustomer"></select></label>
-    <button class="secondary" id="donutAddCustomer">+ Add Customer</button>
+    <div id="donutCustomerBlock"><label>Customer<select id="donutCustomer"></select></label>
+    <button class="secondary" id="donutAddCustomer">+ Add Customer</button></div>
     <label>Product
       <select id="donutKind">
         <option value="none">Choose box type…</option>
@@ -211,7 +211,7 @@
       <button id="addDonutCustomItem" type="button" class="secondary">+ Add Custom Item / Extra</button>
     </div>
     <label>Flavours / notes<textarea id="donutFlavours" rows="3" placeholder="Nutella, pistachio, custard..."></textarea></label>
-    <label>Delivery date<input id="donutDate" type="date"></label>
+    <div id="donutOrderFields"><label>Delivery date<input id="donutDate" type="date"></label>
     <label>Delivery needed?
       <select id="donutDeliveryNeeded">
         <option value="no">No — Pickup</option>
@@ -237,17 +237,17 @@
 
 
 <section id="brownie" class="page">
-  <div class="page-head"><button class="back" data-go="home">←</button><h1>Brownie Quote</h1></div>
+  <div class="page-head"><button class="back product-back" data-go="home">←</button><h1 id="browniePageTitle">Brownie Quote</h1></div>
   <div class="card form">
-    <label>Customer<select id="brownieCustomer"></select></label>
-    <button class="secondary" id="brownieAddCustomer">+ Add Customer</button>
+    <div id="brownieCustomerBlock"><label>Customer<select id="brownieCustomer"></select></label>
+    <button class="secondary" id="brownieAddCustomer">+ Add Customer</button></div>
     <label>Brownie / Blondie<select id="brownieKind">
       <option value="classic">Classic Brownie — $30</option><option value="cream_cheese">Cream Cheese Brownie — $35</option><option value="oreo">Oreo Brownie — $33</option><option value="biscoff_blondies">Biscoff Blondies — $37</option><option value="assorted">Assorted Brownie Box — $40</option><option value="custom">Custom / Other Brownie Order</option>
     </select></label>
     <label>Cut into pieces<select id="browniePieces"><option>4</option><option>6</option><option>9</option><option>12</option></select></label>
     <div class="subsection"><div class="subsection-head"><div><b>Custom Item / Extra</b><div class="small">Add anything outside the menu.</div></div></div><div id="brownieCustomItems" class="selected-addons"></div><button id="addBrownieCustomItem" type="button" class="secondary">+ Add Custom Item / Extra</button></div>
     <label>Notes / flavours<textarea id="brownieNote" rows="3"></textarea></label>
-    <label>Delivery date<input id="brownieDate" type="date"></label>
+    <div id="brownieOrderFields"><label>Delivery date<input id="brownieDate" type="date"></label>
     <label>Delivery needed?<select id="brownieDeliveryNeeded"><option value="no">No — Pickup</option><option value="yes">Yes — Delivery</option></select></label>
     <label id="brownieDeliveryChargeWrap" hidden>Delivery charge ($)<input id="brownieDeliveryCharge" type="number" value="0" min="0" step="0.50"></label>
     <label>Deposit ($)<input id="brownieDeposit" type="number" value="0" min="0" step="0.5"></label>
@@ -517,6 +517,6 @@
   <button data-go="sync">Sync</button>
 </nav>
 
-<script src="app.js?v=58"></script>
+<script src="app.js?v=59"></script>
 </body>
 </html>
