@@ -1,4 +1,4 @@
 {
-  "version": "66.0.0",
-  "name": "Branded quotation, PayID REF instructions, invoice only on completion"
+  "version": "67.0.0",
+  "name": "Previous purchase price autofill; retain higher recipe costing on laptop V398"
 }
