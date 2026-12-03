@@ -1,4 +1,4 @@
 {
-  "version": "63.0.0",
-  "name": "Protect normal ingredient and packaging prices from promotion purchases"
+  "version": "64.0.0",
+  "name": "Fix duplicate ingredient popup appearing behind purchase dialog"
 }
