@@ -12,6 +12,22 @@
 <style data-updater-hidden-fix>
 .update-overlay[hidden],.update-banner[hidden],.update-success[hidden]{display:none!important}
 </style>
+
+<style id="mobile-modal-fix">
+#seasonalModalOverlay .mobile-stack{display:flex;flex-direction:column;gap:14px}
+#seasonalModalOverlay .mobile-stack label{display:flex;flex-direction:column;gap:7px;width:100%;font-size:18px}
+#seasonalModalOverlay .mobile-stack input,
+#seasonalModalOverlay .mobile-stack select,
+#seasonalModalOverlay .mobile-stack textarea{width:100%;box-sizing:border-box;font-size:18px;min-height:52px}
+#seasonalModalOverlay .mobile-stack textarea{min-height:90px}
+#seasonalModalOverlay .mobile-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+#seasonalModalOverlay .mobile-actions button{width:100%;min-height:58px}
+@media(max-width:520px){
+  #seasonalModalOverlay{padding:10px!important}
+  #seasonalModalOverlay>div{padding:16px!important;margin:10px auto!important;border-radius:20px!important}
+  #seasonalModalOverlay .mobile-actions{grid-template-columns:1fr}
+}
+</style>
 </head>
 <body>
 <header class="topbar">
@@ -518,6 +534,6 @@
   <button data-go="sync">Sync</button>
 </nav>
 
-<script src="app.js?v=60"></script>
+<script src="app.js?v=61"></script>
 </body>
 </html>
