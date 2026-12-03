@@ -1,4 +1,4 @@
 {
-  "version": "65.0.0",
-  "name": "Order reference migration and separate official invoice numbering"
+  "version": "66.0.0",
+  "name": "Branded quotation, PayID REF instructions, invoice only on completion"
 }
