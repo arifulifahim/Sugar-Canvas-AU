@@ -7,7 +7,7 @@ function titleItem(v){return String(v||'').toLowerCase().replace(/\b\w/g,c=>c.to
 function uid(){return 'ph_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8)}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {device_id:uid(),last_sync:'Never',business:{name:'Sugar Canvas AU',abn:'',address:'',email:'',phone:'',payid:'',facebook_url:'https://www.facebook.com/sugarcanvas.au',instagram_url:'https://www.instagram.com/sugarcanvas.au',gst_registered:false},recipes:[],ingredients:[],suppliers:[],purchases:[],packaging:[],customers:[],orders:[],donut_menu:{bomboloni:{4:22,6:30,8:38,10:46},ring_glazed:{4:16,6:20,8:27},ring_cinnamon:{4:17,6:21,8:27},ring_assorted:{4:19,6:26,8:34,10:42},premium_assorted:{6:37,8:48,12:70},premium_single:{mango_passion:6.5,coffee_caramel:6.5,strawberry:6,blueberry:6}},changes:{customers:{},orders:{},purchases:{}},seasonal_menus:[],seasonalDirty:false,cakeDraft:{addons:[],customAddons:[]},donutDraft:{customItems:[],mixedPieces:[],boxes:[]},premium_donut_menu:{},donut_world:{},brownieDraft:{customItems:[]},orderCart:{active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0},lan:{server:'',token:'',device_id:'',device_name:''}}}
-const APP_VERSION='65.0.0';
+const APP_VERSION='66.0.0';
 let S=load();migratePhoneOrderReferences();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];
 if(S.orderCart.active&&S.orderCart.items.length===0){
   S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};
@@ -86,6 +86,9 @@ function ensureOrderNumber(o){
 function ensureInvoiceNumber(o){
   if(!o)return '';
   let n=String(o.invoice_no||'').trim().toUpperCase();
+  if(/^INV-\d{4}-\d{4}$/i.test(n))return n;
+  const status=String(o.workflow_status||o.status||'').trim().toLowerCase();
+  if(!['completed','finalised'].includes(status))return '';
   if(!/^INV-\d{4}-\d{4}$/i.test(n)){
     const year=todayIso().slice(0,4);
     let max=0;
@@ -1642,85 +1645,111 @@ function quoteRef(o){
 async function buildQuoteCanvas(o){
   const width=720,height=1420;
   const c=document.createElement('canvas');c.width=width;c.height=height;
-  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,width,height);
-  const b=S.business||{},cust=customerForOrder(o),left=55,right=width-55;
-  const total=Math.max(0,Number(o.price||0)), paid=Math.max(0,Number(o.deposit||0));
-  const storedMin=Number(o.minimum_deposit_required||0);
+  const x=c.getContext('2d');
+  const b=S.business||{},cust=customerForOrder(o),ref=quoteRef(o);
+  const left=48,right=width-48,total=Math.max(0,Number(o.price||0)),paid=Math.max(0,Number(o.deposit||0));
   const minDep=minimumConfirmDeposit(total,Number(o.cost||o.base_cost||0));
   const amountToConfirm=Math.max(0,Math.min(total,minDep)-paid);
+  const balance=Math.max(0,total-paid);
+  const pink='#db3f8e',deep='#8a124c',blush='#fdeaf3',soft='#fff7fa',dark='#38232d',muted='#7a5c6b',line='#efd0df';
+
+  x.fillStyle='#fff';x.fillRect(0,0,width,height);
+  x.fillStyle=blush;x.fillRect(0,0,width,240);
+  x.fillStyle=pink;x.fillRect(0,0,width,18);
+
   const logo=await loadReceiptLogo();
-  if(logo){const max=110,scale=Math.min(max/logo.width,max/logo.height);x.drawImage(logo,(width-logo.width*scale)/2,28,logo.width*scale,logo.height*scale)}
-  let y=logo?160:55;
-  x.textAlign='center';x.fillStyle='#38232d';x.font='bold 34px Arial';x.fillText(b.name||'Sugar Canvas AU',width/2,y);y+=32;
-  x.fillStyle='#6f5963';x.font='18px Arial';x.fillText('ABN '+(b.abn||'Not synced'),width/2,y);y+=25;
-  const contact=[b.email,b.phone].filter(Boolean).join(' • ');if(contact){x.fillText(contact,width/2,y);y+=24}
-  x.fillStyle='#38232d';x.font='bold 24px Arial';x.fillText('QUOTATION',width/2,y+8);y+=48;
-  x.fillStyle='#6f5963';x.font='15px Arial';x.fillText('This is a quotation, not an invoice.',width/2,y);y+=32;
-  x.strokeStyle='#cdb7c1';x.setLineDash([8,7]);x.beginPath();x.moveTo(45,y);x.lineTo(width-45,y);x.stroke();x.setLineDash([]);y+=34;
+  if(logo){const max=108,scale=Math.min(max/logo.width,max/logo.height);x.drawImage(logo,54,46,logo.width*scale,logo.height*scale)}
+  x.textAlign='left';x.fillStyle=deep;x.font='bold 31px Arial';x.fillText(b.name||'Sugar Canvas AU',185,82);
+  x.fillStyle=muted;x.font='16px Arial';x.fillText('ABN '+(b.abn||'Not synced'),185,111);
+  const contact=[b.email,b.phone].filter(Boolean).join(' • ');if(contact)x.fillText(contact.slice(0,58),185,138);
 
-  function row(label,value,bold=false){
-    x.textAlign='left';x.fillStyle='#38232d';x.font=(bold?'bold ':'')+'18px Arial';x.fillText(label,left,y);
-    x.textAlign='right';x.fillText(String(value??'—'),right,y);y+=31;
-  }
-  row('Quotation No.',quoteRef(o),true);row('Date issued',o.quote_created_date||todayIso());
+  x.textAlign='right';x.fillStyle=deep;x.font='bold 27px Arial';x.fillText('QUOTATION',right,78);
+  x.fillStyle=pink;roundRect(x,510,98,162,54,13);x.fill();
+  x.fillStyle='#fff';x.font='bold 19px Arial';x.textAlign='center';x.fillText(ref,591,132);
+  x.fillStyle=muted;x.font='13px Arial';x.fillText('Use this REF for payment',591,160);
+
+  // Customer and order cards
+  const cardY=270,cardW=300,cardH=185,gap=24;
+  x.fillStyle=soft;x.strokeStyle=line;x.lineWidth=1.5;
+  roundRect(x,left,cardY,cardW,cardH,18);x.fill();x.stroke();
+  roundRect(x,left+cardW+gap,cardY,cardW,cardH,18);x.fill();x.stroke();
+
+  x.textAlign='left';x.fillStyle=deep;x.font='bold 17px Arial';x.fillText('CUSTOMER',left+18,cardY+31);
   const isBusiness=String(cust.customer_type||'').toLowerCase()==='business'||!!cust.business_name||!!cust.abn;
-  if(isBusiness){
-    row('Business',cust.business_name||o.customer||'Business Customer',true);
-    if(cust.abn)row('Customer ABN',cust.abn);
-    if(cust.contact_person||cust.name)row('Contact person',cust.contact_person||cust.name);
-    if(cust.email)row('Business email',cust.email);
-    if(cust.phone)row('Business phone',cust.phone);
-    const businessAddress=cust.delivery_address||cust.address||cust.billing_address;
-    if(businessAddress)row('Delivery address',String(businessAddress).slice(0,52));
-    if(cust.po_reference)row('PO / Reference',cust.po_reference);
-  }else{
-    row('Customer',cust.name||o.customer||'Customer');
-    if(cust.email)row('Customer email',cust.email);
-    if(cust.phone)row('Customer phone',cust.phone);
-  }
-  row('Delivery date',o.date||'—');
-  y+=8;x.strokeStyle='#ead7df';x.beginPath();x.moveTo(left,y);x.lineTo(right,y);x.stroke();y+=34;
+  const customerLines=isBusiness?[
+    cust.business_name||o.customer||'Business Customer',
+    cust.contact_person||cust.name||'',
+    cust.abn?('ABN '+cust.abn):'',
+    cust.phone||'',
+    cust.email||''
+  ]:[cust.name||o.customer||'Customer',cust.phone||'',cust.email||''];
+  let yy=cardY+62;x.fillStyle=dark;x.font='15px Arial';
+  customerLines.filter(Boolean).slice(0,5).forEach((t,i)=>{x.font=(i===0?'bold ':'')+'15px Arial';x.fillText(String(t).slice(0,38),left+18,yy);yy+=27});
 
-  x.textAlign='left';x.fillStyle='#38232d';x.font='bold 18px Arial';x.fillText('Description',left,y);
-  x.textAlign='center';x.fillText('Qty',520,y);x.textAlign='right';x.fillText('Amount',right,y);y+=30;
+  const rx=left+cardW+gap+18;
+  x.fillStyle=deep;x.font='bold 17px Arial';x.fillText('ORDER DETAILS',rx,cardY+31);
+  const rows=[
+    ['Reference',ref],
+    ['Date issued',o.quote_created_date||todayIso()],
+    ['Delivery',o.date||'—'],
+    ['Status','Quotation']
+  ];
+  yy=cardY+64;
+  rows.forEach(([lab,val])=>{x.fillStyle=muted;x.font='bold 12px Arial';x.fillText(lab.toUpperCase(),rx,yy);x.fillStyle=dark;x.font='15px Arial';x.textAlign='right';x.fillText(String(val),right-18,yy);x.textAlign='left';yy+=30});
+
+  // Items table
+  let y=500;
+  x.fillStyle=deep;x.font='bold 20px Arial';x.fillText('YOUR ORDER',left,y);y+=24;
+  x.fillStyle=deep;roundRect(x,left,y,right-left,46,12);x.fill();
+  x.fillStyle='#fff';x.font='bold 14px Arial';x.fillText('DESCRIPTION',left+16,y+29);x.textAlign='center';x.fillText('QTY',527,y+29);x.textAlign='right';x.fillText('AMOUNT',right-16,y+29);x.textAlign='left';y+=62;
+
   const quotedLines=Array.isArray(o.items)?o.items.filter(it=>Number(it.price||0)>0):[];
-  if(quotedLines.length){
-    quotedLines.forEach(it=>{
-      x.textAlign='left';x.font='bold 17px Arial';x.fillStyle='#38232d';x.fillText(titleItem(it.item||'Item').slice(0,46),left,y);
-      x.textAlign='center';x.fillText(String(Math.max(1,Number(it.quantity||1))),520,y);
-      x.textAlign='right';x.fillText(money(it.price||0),right,y);y+=30;
-    });
-    const delivery=Number(o.delivery_charge||0);
-    if(delivery>0){x.textAlign='left';x.font='17px Arial';x.fillText('Delivery',left,y);x.textAlign='center';x.fillText('1',520,y);x.textAlign='right';x.fillText(money(delivery),right,y);y+=30}
+  const linesToDraw=quotedLines.length?quotedLines:[{item:o.item||o.recipe||'Order',quantity:o.quantity||1,price:total,target_weight_g:o.target_weight_g||0}];
+  linesToDraw.slice(0,12).forEach((it,i)=>{
+    if(i%2===0){x.fillStyle=soft;x.fillRect(left,y-20,right-left,46)}
+    let name=titleItem(it.item||it.recipe||'Item');
+    if(Number(it.target_weight_g||0)>0)name+=' • '+Math.round(Number(it.target_weight_g))+' g';
+    x.fillStyle=dark;x.font='15px Arial';x.textAlign='left';x.fillText(name.slice(0,48),left+16,y+9);
+    x.textAlign='center';x.fillText(String(Math.max(1,Number(it.quantity||1))),527,y+9);
+    x.textAlign='right';x.fillText(money(it.price||0),right-16,y+9);
+    x.strokeStyle=line;x.beginPath();x.moveTo(left,y+24);x.lineTo(right,y+24);x.stroke();x.textAlign='left';y+=46;
+  });
+  const delivery=Number(o.delivery_charge||0);
+  if(delivery>0){x.fillStyle=dark;x.font='15px Arial';x.fillText('Delivery',left+16,y+9);x.textAlign='center';x.fillText('1',527,y+9);x.textAlign='right';x.fillText(money(delivery),right-16,y+9);x.textAlign='left';y+=46}
+
+  // Total summary
+  const boxW=300,boxH=190,boxX=right-boxW;
+  x.fillStyle=blush;roundRect(x,boxX,y+10,boxW,boxH,18);x.fill();
+  let sy=y+44;
+  const sumRows=[['Quotation total',total,true],['Already paid',paid,false],['Balance',balance,false],['Minimum deposit',minDep,true],['Pay now to confirm',paid>0?amountToConfirm:minDep,true]];
+  sumRows.forEach(([lab,val,bold])=>{x.fillStyle=bold?deep:muted;x.font=(bold?'bold ':'')+'15px Arial';x.textAlign='left';x.fillText(lab,boxX+20,sy);x.textAlign='right';x.fillText(money(val),boxX+boxW-20,sy);sy+=31});
+  x.textAlign='left';
+
+  // Payment action card
+  y+=225;
+  const payid=String(b.payid||'').trim(),payH=payid?190:145;
+  x.fillStyle=deep;roundRect(x,left,y,right-left,payH,20);x.fill();
+  x.fillStyle='#fff';x.textAlign='left';x.font='bold 20px Arial';x.fillText('READY TO CONFIRM YOUR ORDER?',left+24,y+39);
+  x.font='15px Arial';x.fillText('Please send the required payment to the PayID below.',left+24,y+72);
+  if(payid){
+    x.font='bold 19px Arial';x.fillText('PayID: '+payid,left+24,y+108);
+    x.font='15px Arial';x.fillText('Payment description / reference:',left+24,y+143);
+    x.fillStyle='#ffe3f0';roundRect(x,right-190,y+119,150,48,12);x.fill();
+    x.fillStyle=deep;x.textAlign='center';x.font='bold 19px Arial';x.fillText(ref,right-115,y+150);
   }else{
-    let itemName=titleItem(o.item||o.recipe||'Order');
-    if(Number(o.target_weight_g||0)>0)itemName+=' • '+Math.round(Number(o.target_weight_g))+' g';
-    x.textAlign='left';x.font='bold 19px Arial';x.fillText(itemName.slice(0,48),left,y);
-    x.textAlign='center';x.fillText(String(Math.max(1,Number(o.quantity||1))),520,y);
-    x.textAlign='right';x.fillText(money(total),right,y);y+=38;
+    x.font='15px Arial';x.fillText('Use '+ref+' as the payment description / reference.',left+24,y+108);
   }
 
-  if(o.note){x.textAlign='left';x.fillStyle='#6f5963';x.font='15px Arial';x.fillText('Notes: '+String(o.note).slice(0,72),left,y);y+=32}
-  x.strokeStyle='#ead7df';x.beginPath();x.moveTo(left,y);x.lineTo(right,y);x.stroke();y+=38;
-  row('QUOTATION TOTAL',money(total),true);
-  if(paid>0)row('Already paid',money(paid));
-  row('Minimum total deposit',money(minDep),true);
-  if(paid>0)row('Additional payment to confirm',money(amountToConfirm),true);
+  y+=payH+35;
+  if(o.note){x.fillStyle=deep;x.font='bold 15px Arial';x.textAlign='left';x.fillText('Notes',left,y);x.fillStyle=muted;x.font='14px Arial';x.fillText(String(o.note).slice(0,75),left+58,y);y+=28}
 
-  y+=18;const payid=String(b.payid||'').trim();const boxH=payid?160:125;x.fillStyle='#fff2f7';canvasRoundedRect(x,45,y,width-90,boxH,18);x.fill();
-  x.fillStyle='#8a124c';x.textAlign='center';x.font='bold 18px Arial';x.fillText('TO CONFIRM YOUR ORDER',width/2,y+32);
-  x.fillStyle='#38232d';x.font='16px Arial';x.fillText(paid>0?'Additional payment required:':'Minimum payment required:',width/2,y+61);
-  x.font='bold 22px Arial';x.fillText(money(paid>0?amountToConfirm:minDep),width/2,y+89);
-  x.font='15px Arial';if(payid){x.fillText('PayID: '+payid,width/2,y+118);x.fillText('Payment reference: '+quoteRef(o),width/2,y+143);}else{x.fillText('Payment reference: '+quoteRef(o),width/2,y+118);}y+=boxH+35;
-
-  const fb='https://www.facebook.com/sugarcanvas.au',ig=b.instagram_url||'https://www.instagram.com/sugarcanvas.au';
-  x.fillStyle='#6f5963';x.font='15px Arial';x.textAlign='center';
-  x.fillText('Facebook: '+fb.replace(/^https?:\/\/(www\.)?/,'').slice(0,54),width/2,y);y+=23;
-  x.fillText('Instagram: '+ig.replace(/^https?:\/\/(www\.)?/,'').slice(0,54),width/2,y);y+=30;
-
-  const qr=await loadFacebookReviewQr();
-  if(qr){const size=140;x.drawImage(qr,(width-size)/2,y,size,size);y+=size+24;x.fillStyle='#38232d';x.font='bold 17px Arial';x.fillText('Scan for Sugar Canvas on Facebook',width/2,y)}
+  x.strokeStyle=line;x.beginPath();x.moveTo(left,1350);x.lineTo(right,1350);x.stroke();
+  x.fillStyle=deep;x.textAlign='center';x.font='bold 15px Arial';x.fillText('Sugar Canvas AU • Where Cake Becomes Art',width/2,1378);
+  x.fillStyle=muted;x.font='13px Arial';x.fillText('Thank you for choosing Sugar Canvas AU',width/2,1402);
   return c;
+}
+function roundRect(ctx,x,y,w,h,r){
+  ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
 }
 async function quoteFile(o){
   const canvas=await buildQuoteCanvas(o);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png',1));
@@ -1828,6 +1857,7 @@ function completeSelectedOrder(){
   o.completed_at=nowIso();
   o.completed_date=todayIso();
   o.modified_at=nowIso();
+  ensureInvoiceNumber(o);
   processPhoneReferralCompletion(o);
 
   // The PDF itself is generated by the laptop. This flag remembers whether
