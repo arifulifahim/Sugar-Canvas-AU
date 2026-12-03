@@ -1,4 +1,4 @@
 {
-  "version": "62.0.0",
-  "name": "Fix stale New Order customer and remove cake-level deposit in cart mode"
+  "version": "63.0.0",
+  "name": "Protect normal ingredient and packaging prices from promotion purchases"
 }
