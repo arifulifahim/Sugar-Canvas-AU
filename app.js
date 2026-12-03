@@ -7,8 +7,11 @@ function titleItem(v){return String(v||'').toLowerCase().replace(/\b\w/g,c=>c.to
 function uid(){return 'ph_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8)}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {device_id:uid(),last_sync:'Never',business:{name:'Sugar Canvas AU',abn:'',address:'',email:'',phone:'',payid:'',facebook_url:'https://www.facebook.com/sugarcanvas.au',instagram_url:'https://www.instagram.com/sugarcanvas.au',gst_registered:false},recipes:[],ingredients:[],suppliers:[],purchases:[],packaging:[],customers:[],orders:[],donut_menu:{bomboloni:{4:22,6:30,8:38,10:46},ring_glazed:{4:16,6:20,8:27},ring_cinnamon:{4:17,6:21,8:27},ring_assorted:{4:19,6:26,8:34,10:42},premium_assorted:{6:37,8:48,12:70},premium_single:{mango_passion:6.5,coffee_caramel:6.5,strawberry:6,blueberry:6}},changes:{customers:{},orders:{},purchases:{}},seasonal_menus:[],seasonalDirty:false,cakeDraft:{addons:[],customAddons:[]},donutDraft:{customItems:[],mixedPieces:[],boxes:[]},premium_donut_menu:{},donut_world:{},brownieDraft:{customItems:[]},orderCart:{active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0},lan:{server:'',token:'',device_id:'',device_name:''}}}
-const APP_VERSION='61.0.0';
-let S=load();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];if(!Number(S.cakeDraft.profitPct)||Number(S.cakeDraft.profitPct)<80)S.cakeDraft.profitPct=80;if(!('editingOrderId' in S))S.editingOrderId='';if(!('selectedOrderId' in S))S.selectedOrderId='';if(!('selectedRecipeId' in S))S.selectedRecipeId='';
+const APP_VERSION='62.0.0';
+let S=load();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];
+if(S.orderCart.active&&S.orderCart.items.length===0){
+  S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};
+}if(!Number(S.cakeDraft.profitPct)||Number(S.cakeDraft.profitPct)<80)S.cakeDraft.profitPct=80;if(!('editingOrderId' in S))S.editingOrderId='';if(!('selectedOrderId' in S))S.selectedOrderId='';if(!('selectedRecipeId' in S))S.selectedRecipeId='';
 function save(){localStorage.setItem(KEY,JSON.stringify(S));renderAll()}
 function normaliseLanServer(v){let s=String(v||'').trim().replace(/\/$/,'');if(!s)return '';if(!/^https?:\/\//i.test(s))s='http://'+s;return s}
 function b64urlJson(obj){const bytes=new TextEncoder().encode(JSON.stringify(obj));let bin='';bytes.forEach(b=>bin+=String.fromCharCode(b));return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
@@ -372,9 +375,10 @@ function orderCartCustomer(){
 }
 function startNewOrder(){
   resetOrderCart();
-  const sel=document.getElementById('cartCustomer');if(sel){sel.value='';sel.selectedIndex=0;}
-  renderOrderCart();
+  const sel=document.getElementById('cartCustomer');
+  if(sel){sel.innerHTML='<option value="">Select customer</option>';sel.value='';sel.selectedIndex=0;}
   go('orderCart',{force:true});
+  const fresh=document.getElementById('cartCustomer');if(fresh){fresh.value='';fresh.selectedIndex=0;}
 }
 function syncOrderCartCustomerFromUI(){
   const c=selectedCustomerFromSelect('cartCustomer');
@@ -390,7 +394,7 @@ function renderOrderCart(){
     const opt=[...sel.options].find(o=>String(o.dataset.phoneSyncId||'')===String(c.phone_sync_id||c.id||'')||String(o.dataset.customerId||'')===String(c.customer_id||''));
     if(opt)sel.value=opt.value; else sel.value=c.name||'';
   }else if(S.orderCart?.customer)sel.value=S.orderCart.customer;
-  else sel.value='';
+  else {sel.value='';sel.selectedIndex=0;}
   const date=document.getElementById('cartDate');if(date)date.value=S.orderCart.date||todayIso();
   const needed=document.getElementById('cartDeliveryNeeded');if(needed)needed.value=S.orderCart.delivery_needed?'yes':'no';
   const charge=document.getElementById('cartDeliveryCharge');if(charge)charge.value=Number(S.orderCart.delivery_charge||0);
@@ -638,7 +642,7 @@ function renderCakeReview(){
   const title=document.getElementById('cakeReviewTitle');if(title)title.textContent=inCart?'Cake Price Summary — New Order':'Price Summary';
   const saveBtn=document.getElementById('saveCakeQuote');if(saveBtn)saveBtn.textContent=inCart?'Add Cake to Order':'Save Quote';
   const confirmBtn=document.getElementById('confirmCakeOrder');if(confirmBtn)confirmBtn.hidden=inCart;
-  const dep=document.getElementById('cakeDeposit');if(dep&&inCart){dep.value='0';dep.closest('label').hidden=true}else if(dep?.closest('label'))dep.closest('label').hidden=false;
+  const dep=document.getElementById('cakeDeposit'),depWrap=document.getElementById('cakeReviewDepositWrap');if(dep&&inCart)dep.value='0';if(depWrap)depWrap.hidden=inCart;
   const deliveryRow=document.getElementById('reviewDeliveryCharge')?.closest('.receipt-line');if(deliveryRow)deliveryRow.hidden=inCart;
   const box=document.getElementById('cakeReceiptLines');box.innerHTML='';
   data.lines.forEach(x=>{
@@ -2593,6 +2597,9 @@ function openSeasonalVariantForm(product,variantId,done){
 document.getElementById('addSeasonalMenuBtn').onclick=()=>openSeasonalMenuForm('');
 function renderAll(){
   const _cartMode=!!S.orderCart?.active&&!S.editingOrderId;
+  document.body.classList.toggle('order-cart-mode',_cartMode);
+  const _depWrap=document.getElementById('cakeReviewDepositWrap');if(_depWrap)_depWrap.hidden=_cartMode;
+  const _reviewDelivery=document.getElementById('reviewDeliveryCharge')?.closest('.receipt-line');if(_reviewDelivery)_reviewDelivery.hidden=_cartMode;
   setProductCartMode('cake',_cartMode);setProductCartMode('donut',_cartMode);setProductCartMode('brownie',_cartMode);
 
   const _inOrderCart=!!S.orderCart?.active&&!S.editingOrderId;
