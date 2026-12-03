@@ -28,6 +28,12 @@
   #seasonalModalOverlay .mobile-actions{grid-template-columns:1fr}
 }
 </style>
+
+<style id="order-cart-review-fix">
+body.order-cart-mode #cakeReviewDepositWrap{display:none!important}
+body.order-cart-mode #reviewDeliveryCharge{display:none!important}
+body.order-cart-mode #reviewDeliveryCharge.closest{display:none!important}
+</style>
 </head>
 <body>
 <header class="topbar">
@@ -169,7 +175,7 @@
 
   <div class="card form">
     <label>Final Customer Price ($)<input id="cakeFinalPrice" type="number" value="0" step="1"></label>
-    <label>Deposit ($)<input id="cakeDeposit" type="number" value="0" min="0" step="0.5"></label>
+    <label id="cakeReviewDepositWrap">Deposit ($)<input id="cakeDeposit" type="number" value="0" min="0" step="0.5"></label>
     <div class="receipt-line"><span>Estimated Profit</span><b id="reviewProfit">$0.00</b></div>
   </div>
 
@@ -534,6 +540,6 @@
   <button data-go="sync">Sync</button>
 </nav>
 
-<script src="app.js?v=61"></script>
+<script src="app.js?v=62"></script>
 </body>
 </html>
