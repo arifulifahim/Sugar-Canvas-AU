@@ -7,7 +7,7 @@ function titleItem(v){return String(v||'').toLowerCase().replace(/\b\w/g,c=>c.to
 function uid(){return 'ph_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8)}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {device_id:uid(),last_sync:'Never',business:{name:'Sugar Canvas AU',abn:'',address:'',email:'',phone:'',payid:'',facebook_url:'https://www.facebook.com/sugarcanvas.au',instagram_url:'https://www.instagram.com/sugarcanvas.au',gst_registered:false},recipes:[],ingredients:[],suppliers:[],purchases:[],packaging:[],customers:[],orders:[],donut_menu:{bomboloni:{4:22,6:30,8:38,10:46},ring_glazed:{4:16,6:20,8:27},ring_cinnamon:{4:17,6:21,8:27},ring_assorted:{4:19,6:26,8:34,10:42},premium_assorted:{6:37,8:48,12:70},premium_single:{mango_passion:6.5,coffee_caramel:6.5,strawberry:6,blueberry:6}},changes:{customers:{},orders:{},purchases:{}},seasonal_menus:[],seasonalDirty:false,cakeDraft:{addons:[],customAddons:[]},donutDraft:{customItems:[],mixedPieces:[],boxes:[]},premium_donut_menu:{},donut_world:{},brownieDraft:{customItems:[]},orderCart:{active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0},lan:{server:'',token:'',device_id:'',device_name:''}}}
-const APP_VERSION='66.0.0';
+const APP_VERSION='67.0.0';
 let S=load();migratePhoneOrderReferences();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];
 if(S.orderCart.active&&S.orderCart.items.length===0){
   S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};
@@ -2198,19 +2198,38 @@ document.getElementById('saveVendor').onclick=()=>{
   renderPurchaseVendorOptions();document.getElementById('purSupplier').value=s.id||s.name;document.getElementById('purABN').value=s.abn||'';
   document.getElementById('newVendorName').value='';document.getElementById('newVendorABN').value='';document.getElementById('vendorDialog').close();save()
 };
-document.getElementById('openPurchaseItemDialog').onclick=()=>{document.getElementById('purItemType').value='Ingredient';document.getElementById('purFreeItemName').value='';updatePurchaseItemTypeUI();renderPurchaseIngredientOptions();document.getElementById('purchaseItemDialog').showModal()};
+document.getElementById('openPurchaseItemDialog').onclick=()=>{document.getElementById('purItemType').value='Ingredient';document.getElementById('purFreeItemName').value='';updatePurchaseItemTypeUI();renderPurchaseIngredientOptions();document.getElementById('purIngredient').value='';document.getElementById('purAmount').value='';document.getElementById('purPackSize').value='';document.getElementById('purPacks').value='1';document.getElementById('purUpdatePrice').checked=true;updatePurchaseTotalQty();document.getElementById('purchaseItemDialog').showModal()};
 document.getElementById('cancelPurchaseItem').onclick=()=>document.getElementById('purchaseItemDialog').close();
-document.getElementById('purItemType').addEventListener('change',updatePurchaseItemTypeUI);
+document.getElementById('purItemType').addEventListener('change',()=>{updatePurchaseItemTypeUI();document.getElementById('purIngredient').value='';document.getElementById('purAmount').value='';document.getElementById('purPackSize').value='';updatePurchaseTotalQty();});
 function updatePurchaseTotalQty(){
   const packs=Number(document.getElementById('purPacks').value||0),size=Number(document.getElementById('purPackSize').value||0),unit=document.getElementById('purUnit').value;
   const total=packs*size;document.getElementById('purTotalQty').textContent=(Number.isFinite(total)?Math.round(total*100)/100:0)+' '+unit
 }
 ['purPacks','purPackSize','purUnit'].forEach(id=>document.getElementById(id).addEventListener('input',updatePurchaseTotalQty));
-document.getElementById('purIngredient').addEventListener('change',()=>{
-  const ing=S.ingredients.find(i=>i.id===document.getElementById('purIngredient').value);if(!ing)return;
-  if(Number(ing.buy_qty||0)>0)document.getElementById('purPackSize').value=Number(ing.buy_qty);
-  document.getElementById('purUnit').value=ing.buy_unit||'g';updatePurchaseTotalQty()
-});
+function previousPurchasePack(type,item){
+  const key=type==='Packaging'?'packaging_id':'ingredient_id';
+  const rows=[...(S.purchases||[])].sort((a,b)=>[b.date,b.time,b.created].map(x=>x||'').join(' ').localeCompare([a.date,a.time,a.created].map(x=>x||'').join(' ')));
+  const lines=[...purchaseDraftItems].reverse().concat(rows.flatMap(p=>[...(p.items||[])].reverse()));
+  for(const line of lines){
+    if(String(line[key]||'')!==String(item.id))continue;
+    const packs=Number(line.packs||1),size=Number(line.pack_size||0)||Number(line.qty||0)/packs,amount=Number(line.amount);
+    if(packs>0&&size>0&&Number.isFinite(amount)&&amount>=0)return {size,unit:line.unit,price:amount/packs};
+  }
+  return type==='Packaging'?{size:1,unit:'pcs',price:Number(item.total_cost||0)}:{size:Number(item.buy_qty||0),unit:item.buy_unit||'g',price:Number(item.buy_price||0)};
+}
+function fillPreviousPurchasePrice(){
+  const type=document.getElementById('purItemType').value,id=document.getElementById('purIngredient').value;
+  const item=(type==='Packaging'?S.packaging||[]:S.ingredients||[]).find(i=>String(i.id)===id);
+  const size=document.getElementById('purPackSize'),amount=document.getElementById('purAmount');
+  if(!item){size.value='';amount.value='';updatePurchaseTotalQty();return}
+  const previous=previousPurchasePack(type,item);
+  size.value=previous.size||'';
+  document.getElementById('purUnit').value=previous.unit||(type==='Packaging'?'pcs':'g');
+  amount.value=(previous.price*Number(document.getElementById('purPacks').value||1)).toFixed(2);
+  document.getElementById('purUpdatePrice').checked=true;
+  updatePurchaseTotalQty();
+}
+document.getElementById('purIngredient').addEventListener('change',fillPreviousPurchasePrice);
 
 
 document.getElementById('purNewIngredient').onclick=()=>{
@@ -2220,12 +2239,12 @@ document.getElementById('purNewIngredient').onclick=()=>{
     const proposed=name.trim();
     let pack=(S.packaging||[]).find(x=>String(x.name||'').toLowerCase()===proposed.toLowerCase());
     if(!pack){pack={id:'phone-pack-'+uid(),name:proposed,total_cost:0,box_price:0,board_price:0,new_packaging:true};S.packaging.push(pack);}
-    renderPurchaseCatalogOptions();document.getElementById('purIngredient').value=pack.id;document.getElementById('purPackSize').value='1';document.getElementById('purUnit').value='pcs';save();return;
+    renderPurchaseCatalogOptions();document.getElementById('purIngredient').value=pack.id;fillPreviousPurchasePrice();save();return;
   }
   const name=prompt('New ingredient name');if(!name||!name.trim())return;
   const proposed=name.trim();
   const exact=S.ingredients.find(i=>String(i.name||'').toLowerCase()===proposed.toLowerCase());
-  const finishWithIngredient=(ing)=>{renderPurchaseCatalogOptions();document.getElementById('purIngredient').value=ing.id;document.getElementById('purPackSize').value=Number(ing.buy_qty||0)||'';document.getElementById('purUnit').value=ing.buy_unit||'g';updatePurchaseTotalQty();save();};
+  const finishWithIngredient=(ing)=>{renderPurchaseCatalogOptions();document.getElementById('purIngredient').value=ing.id;fillPreviousPurchasePrice();save();};
   if(exact){finishWithIngredient(exact);return}
   const matches=similarIngredients(proposed);
   const createNew=()=>{const sizeRaw=prompt('Default pack size (optional). Example: 180');if(sizeRaw===null)return;const size=sizeRaw.trim()===''?0:Number(sizeRaw);if(!Number.isFinite(size)||size<0){alert('Enter a valid pack size.');return}const unit=prompt('Unit: g, kg, ml, L or pcs','g')||'g';if(!['g','kg','ml','L','pcs'].includes(unit)){alert('Use g, kg, ml, L or pcs.');return}const ing={id:'phone-ing-'+uid(),name:proposed,buy_qty:size,buy_unit:unit,buy_price:0,stock_qty:0,stock_unit:unit,new_ingredient:true};S.ingredients.push(ing);finishWithIngredient(ing);};
