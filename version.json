@@ -1,4 +1,4 @@
 {
-  "version": "57.0.0",
-  "name": "Fix cake Review Price navigation inside New Order cart"
+  "version": "58.0.0",
+  "name": "Simplify Home to New Order and keep newly added customer selected"
 }
