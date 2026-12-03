@@ -7,7 +7,7 @@ function titleItem(v){return String(v||'').toLowerCase().replace(/\b\w/g,c=>c.to
 function uid(){return 'ph_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8)}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {device_id:uid(),last_sync:'Never',business:{name:'Sugar Canvas AU',abn:'',address:'',email:'',phone:'',payid:'',facebook_url:'https://www.facebook.com/sugarcanvas.au',instagram_url:'https://www.instagram.com/sugarcanvas.au',gst_registered:false},recipes:[],ingredients:[],suppliers:[],purchases:[],packaging:[],customers:[],orders:[],donut_menu:{bomboloni:{4:22,6:30,8:38,10:46},ring_glazed:{4:16,6:20,8:27},ring_cinnamon:{4:17,6:21,8:27},ring_assorted:{4:19,6:26,8:34,10:42},premium_assorted:{6:37,8:48,12:70},premium_single:{mango_passion:6.5,coffee_caramel:6.5,strawberry:6,blueberry:6}},changes:{customers:{},orders:{},purchases:{}},seasonal_menus:[],seasonalDirty:false,cakeDraft:{addons:[],customAddons:[]},donutDraft:{customItems:[],mixedPieces:[],boxes:[]},premium_donut_menu:{},donut_world:{},brownieDraft:{customItems:[]},orderCart:{active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0},lan:{server:'',token:'',device_id:'',device_name:''}}}
-const APP_VERSION='60.0.0';
+const APP_VERSION='61.0.0';
 let S=load();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];if(!Number(S.cakeDraft.profitPct)||Number(S.cakeDraft.profitPct)<80)S.cakeDraft.profitPct=80;if(!('editingOrderId' in S))S.editingOrderId='';if(!('selectedOrderId' in S))S.selectedOrderId='';if(!('selectedRecipeId' in S))S.selectedRecipeId='';
 function save(){localStorage.setItem(KEY,JSON.stringify(S));renderAll()}
 function normaliseLanServer(v){let s=String(v||'').trim().replace(/\/$/,'');if(!s)return '';if(!/^https?:\/\//i.test(s))s='http://'+s;return s}
@@ -426,13 +426,16 @@ function openCupcakeCartPicker(){
   const cupcakeRecipes=(S.recipes||[]).filter(r=>String(r.type||'').toLowerCase()==='cupcake'||String(r.name||'').toLowerCase().includes('cupcake'));
   if(!cupcakeRecipes.length){alert('No cupcake recipe is synced yet. Create or rename a cupcake recipe on the laptop, then sync.');return}
   const {wrap,card}=seasonalModal('Add Cupcakes to New Order',
-    '<label>Cupcake Recipe<select id="cuRecipe">'+cupcakeRecipes.sort((x,y)=>String(x.name||'').localeCompare(String(y.name||''))).map(r=>'<option value="'+escapeHtml(r.id)+'">'+escapeHtml(r.name||'Cupcake Recipe')+'</option>').join('')+'</select></label>'+
-    '<div class="two"><label>Boxes / Quantity<input id="cuQty" type="number" min="1" step="1" value="1"></label><label>Pieces in each box<select id="cuPieces"><option>4</option><option>6</option><option>12</option></select></label></div>'+
-    '<label>Packaging<select id="cuPackaging"><option value="">None</option>'+[...(S.packaging||[])].sort((x,y)=>String(x.name||'').localeCompare(String(y.name||''))).map(p=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(p.name||'Packaging')+' — '+money(Number(p.total_cost||0))+'</option>').join('')+'</select></label>'+
-    '<label>Profit %<input id="cuProfit" type="number" min="80" step="1" value="80"></label>'+
-    '<label>Notes<textarea id="cuNotes" rows="2" placeholder="Flavours, fillings, colours, customer request..."></textarea></label>'+
-    '<div id="cuSummary" class="price-card"></div>'+
-    '<div class="action-row"><button id="cuAdd">Add Cupcakes to Order</button><button id="cuCancel" class="secondary">Cancel</button></div>'
+    '<div class="form mobile-stack">'+
+      '<label>Cupcake Recipe<select id="cuRecipe">'+cupcakeRecipes.sort((x,y)=>String(x.name||'').localeCompare(String(y.name||''))).map(r=>'<option value="'+escapeHtml(r.id)+'">'+escapeHtml(r.name||'Cupcake Recipe')+'</option>').join('')+'</select></label>'+
+      '<label>Boxes / Quantity<input id="cuQty" type="number" min="1" step="1" value="1"></label>'+
+      '<label>Pieces in each box<select id="cuPieces"><option>4</option><option>6</option><option>12</option></select></label>'+
+      '<label>Packaging<select id="cuPackaging"><option value="">None</option>'+[...(S.packaging||[])].sort((x,y)=>String(x.name||'').localeCompare(String(y.name||''))).map(p=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(p.name||'Packaging')+' — '+money(Number(p.total_cost||0))+'</option>').join('')+'</select></label>'+
+      '<label>Profit %<input id="cuProfit" type="number" min="80" step="1" value="80"></label>'+
+      '<label>Notes<textarea id="cuNotes" rows="3" placeholder="Flavours, fillings, colours, customer request..."></textarea></label>'+
+    '</div>'+
+    '<div id="cuSummary" class="price-card" style="margin-top:14px"></div>'+
+    '<div class="action-row mobile-actions"><button id="cuAdd">Add Cupcakes to Order</button><button id="cuCancel" class="secondary">Cancel</button></div>'
   );
   const recipe=()=>cupcakeRecipes.find(r=>String(r.id)===String(card.querySelector('#cuRecipe').value));
   const pack=()=>S.packaging.find(p=>String(p.id)===String(card.querySelector('#cuPackaging').value));
@@ -2312,7 +2315,7 @@ function seasonalModal(title,body){
   document.getElementById('seasonalModalOverlay')?.remove();
   const wrap=document.createElement('div');wrap.id='seasonalModalOverlay';
   wrap.style.cssText='position:fixed;inset:0;z-index:30000;background:rgba(35,22,28,.68);padding:14px;overflow:auto';
-  const card=document.createElement('div');card.style.cssText='background:#fff;border-radius:22px;padding:18px;max-width:560px;margin:24px auto';
+  const card=document.createElement('div');card.style.cssText='background:#fff;border-radius:22px;padding:18px;max-width:560px;width:min(560px,calc(100vw - 28px));margin:24px auto;box-sizing:border-box';
   card.innerHTML='<div style="font-size:24px;font-weight:900;margin-bottom:14px">'+escapeHtml(title)+'</div>'+body;
   wrap.appendChild(card);document.body.appendChild(wrap);return {wrap,card};
 }
@@ -2353,11 +2356,13 @@ function openSeasonalCartPicker(){
   const menus=(S.seasonal_menus||[]).filter(m=>!['archived','ended'].includes(String(m.status||'').toLowerCase()));
   if(!menus.length){alert('Create a seasonal menu first.');return}
   const {wrap,card}=seasonalModal('Add Seasonal Item to New Order',
-    '<label>Seasonal Menu<select id="scMenu">'+menus.map(m=>'<option value="'+escapeHtml(m.id)+'">'+escapeHtml(m.name||'Seasonal Menu')+'</option>').join('')+'</select></label>'+
-    '<label>Seasonal Item<select id="scItem"></select></label>'+
-    '<label>Quantity<input id="scQty" type="number" min="1" step="1" value="1"></label>'+
-    '<div id="scSummary" class="price-card"></div>'+
-    '<div class="action-row"><button id="scAdd">Add Seasonal Item to Order</button><button id="scCancel" class="secondary">Cancel</button></div>'
+    '<div class="form mobile-stack">'+
+      '<label>Seasonal Menu<select id="scMenu">'+menus.map(m=>'<option value="'+escapeHtml(m.id)+'">'+escapeHtml(m.name||'Seasonal Menu')+'</option>').join('')+'</select></label>'+
+      '<label>Seasonal Item<select id="scItem"></select></label>'+
+      '<label>Quantity<input id="scQty" type="number" min="1" step="1" value="1"></label>'+
+    '</div>'+
+    '<div id="scSummary" class="price-card" style="margin-top:14px"></div>'+
+    '<div class="action-row mobile-actions"><button id="scAdd">Add Seasonal Item to Order</button><button id="scCancel" class="secondary">Cancel</button></div>'
   );
   const itemMap=new Map();
   const refreshItems=()=>{
