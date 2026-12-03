@@ -7,7 +7,7 @@ function titleItem(v){return String(v||'').toLowerCase().replace(/\b\w/g,c=>c.to
 function uid(){return 'ph_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8)}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {device_id:uid(),last_sync:'Never',business:{name:'Sugar Canvas AU',abn:'',address:'',email:'',phone:'',payid:'',facebook_url:'https://www.facebook.com/sugarcanvas.au',instagram_url:'https://www.instagram.com/sugarcanvas.au',gst_registered:false},recipes:[],ingredients:[],suppliers:[],purchases:[],packaging:[],customers:[],orders:[],donut_menu:{bomboloni:{4:22,6:30,8:38,10:46},ring_glazed:{4:16,6:20,8:27},ring_cinnamon:{4:17,6:21,8:27},ring_assorted:{4:19,6:26,8:34,10:42},premium_assorted:{6:37,8:48,12:70},premium_single:{mango_passion:6.5,coffee_caramel:6.5,strawberry:6,blueberry:6}},changes:{customers:{},orders:{},purchases:{}},seasonal_menus:[],seasonalDirty:false,cakeDraft:{addons:[],customAddons:[]},donutDraft:{customItems:[],mixedPieces:[],boxes:[]},premium_donut_menu:{},donut_world:{},brownieDraft:{customItems:[]},orderCart:{active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0},lan:{server:'',token:'',device_id:'',device_name:''}}}
-const APP_VERSION='59.0.0';
+const APP_VERSION='60.0.0';
 let S=load();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];if(!Number(S.cakeDraft.profitPct)||Number(S.cakeDraft.profitPct)<80)S.cakeDraft.profitPct=80;if(!('editingOrderId' in S))S.editingOrderId='';if(!('selectedOrderId' in S))S.selectedOrderId='';if(!('selectedRecipeId' in S))S.selectedRecipeId='';
 function save(){localStorage.setItem(KEY,JSON.stringify(S));renderAll()}
 function normaliseLanServer(v){let s=String(v||'').trim().replace(/\/$/,'');if(!s)return '';if(!/^https?:\/\//i.test(s))s='http://'+s;return s}
@@ -371,7 +371,10 @@ function orderCartCustomer(){
   return (S.customers||[]).find(c=>[c.name,c.business_name,c.contact_person].some(v=>String(v||'').toLowerCase()===name))||null;
 }
 function startNewOrder(){
-  resetOrderCart();renderOrderCart();go('orderCart');
+  resetOrderCart();
+  const sel=document.getElementById('cartCustomer');if(sel){sel.value='';sel.selectedIndex=0;}
+  renderOrderCart();
+  go('orderCart',{force:true});
 }
 function syncOrderCartCustomerFromUI(){
   const c=selectedCustomerFromSelect('cartCustomer');
@@ -396,7 +399,7 @@ function renderOrderCart(){
   const box=document.getElementById('orderCartItems');if(!box)return;box.innerHTML='';
   const items=S.orderCart.items||[];
   document.getElementById('cartItemCount').textContent=String(items.length);
-  if(!items.length)box.innerHTML='<div class="small muted">No items yet. Add a Cake, Donut, Brownie or Seasonal item.</div>';
+  if(!items.length)box.innerHTML='<div class="small muted">No items yet. Add a Cake, Cupcake, Donut, Brownie or Seasonal item.</div>';
   items.forEach((o,i)=>{
     const d=document.createElement('div');d.className='list-item';
     d.innerHTML='<div class="list-top"><b>'+escapeHtml(o.item||o.product_type||'Order Item')+'</b><span class="money">'+money(o.price||0)+'</span></div><div class="small">'+escapeHtml(titleItem(o.product_type||''))+' • Cost '+money(o.cost||o.base_cost||0)+'</div><button class="remove-mini" type="button">Remove</button>';
@@ -416,6 +419,59 @@ function setProductCartMode(type,inCart){
   const orderFields=document.getElementById(type+'OrderFields');if(orderFields)orderFields.hidden=inCart;
   const title=document.getElementById(type+'PageTitle');if(title)title.textContent=inCart?(type==='cake'?'Add Cake to New Order':type==='donut'?'Add Donut to New Order':'Add Brownie to New Order'):(type==='cake'?'Cake Quote':type==='donut'?'Donut Quote':'Brownie Quote');
 }
+
+function openCupcakeCartPicker(){
+  syncOrderCartCustomerFromUI();
+  const cust=orderCartCustomer();if(!cust){alert('Choose the customer first.');return}
+  const cupcakeRecipes=(S.recipes||[]).filter(r=>String(r.type||'').toLowerCase()==='cupcake'||String(r.name||'').toLowerCase().includes('cupcake'));
+  if(!cupcakeRecipes.length){alert('No cupcake recipe is synced yet. Create or rename a cupcake recipe on the laptop, then sync.');return}
+  const {wrap,card}=seasonalModal('Add Cupcakes to New Order',
+    '<label>Cupcake Recipe<select id="cuRecipe">'+cupcakeRecipes.sort((x,y)=>String(x.name||'').localeCompare(String(y.name||''))).map(r=>'<option value="'+escapeHtml(r.id)+'">'+escapeHtml(r.name||'Cupcake Recipe')+'</option>').join('')+'</select></label>'+
+    '<div class="two"><label>Boxes / Quantity<input id="cuQty" type="number" min="1" step="1" value="1"></label><label>Pieces in each box<select id="cuPieces"><option>4</option><option>6</option><option>12</option></select></label></div>'+
+    '<label>Packaging<select id="cuPackaging"><option value="">None</option>'+[...(S.packaging||[])].sort((x,y)=>String(x.name||'').localeCompare(String(y.name||''))).map(p=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(p.name||'Packaging')+' — '+money(Number(p.total_cost||0))+'</option>').join('')+'</select></label>'+
+    '<label>Profit %<input id="cuProfit" type="number" min="80" step="1" value="80"></label>'+
+    '<label>Notes<textarea id="cuNotes" rows="2" placeholder="Flavours, fillings, colours, customer request..."></textarea></label>'+
+    '<div id="cuSummary" class="price-card"></div>'+
+    '<div class="action-row"><button id="cuAdd">Add Cupcakes to Order</button><button id="cuCancel" class="secondary">Cancel</button></div>'
+  );
+  const recipe=()=>cupcakeRecipes.find(r=>String(r.id)===String(card.querySelector('#cuRecipe').value));
+  const pack=()=>S.packaging.find(p=>String(p.id)===String(card.querySelector('#cuPackaging').value));
+  const calc=()=>{
+    const r=recipe(),q=Math.max(1,Number(card.querySelector('#cuQty').value||1));
+    const rawRecipe=Number(r?.base_cost||0)*q;
+    const p=pack(),rawPack=Number(p?.total_cost||0)*q,packCost=adjustedPackagingCost(rawPack);
+    const cost=rawRecipe+packCost;
+    const pct=Math.max(80,Number(card.querySelector('#cuProfit').value||80));
+    const price=roundSellingUp(cost*(1+pct/100));
+    card.querySelector('#cuSummary').innerHTML='<div><span>Recipe Cost</span><b>'+money(rawRecipe)+'</b></div><div><span>Packaging Cost</span><b>'+money(packCost)+'</b></div><div><span>Total Cost</span><b>'+money(cost)+'</b></div><div><span>Customer Price</span><b>'+money(price)+'</b></div>';
+    return {r,q,p,rawPack,packCost,cost,pct,price};
+  };
+  ['#cuRecipe','#cuQty','#cuPackaging','#cuProfit'].forEach(sel=>card.querySelector(sel).addEventListener('input',calc));
+  card.querySelector('#cuCancel').onclick=()=>wrap.remove();
+  card.querySelector('#cuAdd').onclick=()=>{
+    const x=calc(),pieces=Math.max(1,Number(card.querySelector('#cuPieces').value||1));
+    if(!x.r)return;
+    const item={
+      product_type:'Cupcake',
+      item:(x.r.name||'Cupcakes')+' — '+pieces+' pcs'+(x.q>1?' × '+x.q+' boxes':''),
+      recipe:x.r.name||'',
+      quantity:x.q,
+      cupcake_pieces_per_box:pieces,
+      base_cost:x.cost,cost:x.cost,
+      packaging_type:x.p?.name||'',
+      packaging_raw_cost:x.rawPack,
+      packaging_cost:x.packCost,
+      customisation:0,
+      delivery_needed:false,delivery_charge:0,deposit:0,
+      price:x.price,
+      profit_percent:x.pct,
+      note:card.querySelector('#cuNotes').value.trim(),
+      items:[{id:uid(),item:x.r.name||'Cupcakes',item_type:'Cupcake',quantity:x.q,target_weight_g:0,base_cost:Number(x.r.base_cost||0)*x.q,price:x.price}]
+    };
+    S.orderCart.items.push(item);localStorage.setItem(KEY,JSON.stringify(S));wrap.remove();renderOrderCart();go('orderCart');
+  };
+  calc();
+}
 function prepareCartCalculator(type){
   syncOrderCartCustomerFromUI();
   const c=orderCartCustomer();if(!c){alert('Choose the customer first.');return}
@@ -432,7 +488,7 @@ function prepareCartCalculator(type){
     setProductCartMode('brownie',true);document.getElementById('brownieCustomer').value=name;document.getElementById('brownieDate').value=cartDate;setDeliveryFields('brownie',false,0);document.getElementById('brownieDeposit').value='0';
     document.getElementById('saveBrownieQuote').textContent='Add Brownie to Order';document.getElementById('confirmBrownieOrder').hidden=true;go('brownie');
   }else if(type==='seasonal'){
-    openSeasonalOrder();
+    openSeasonalCartPicker();
   }
 }
 function addBuiltOrderToCart(o,label){
@@ -473,6 +529,7 @@ document.getElementById('newOrderHomeBtn').onclick=startNewOrder;
 document.getElementById('cartCustomer').addEventListener('change',syncOrderCartCustomerFromUI);
 document.getElementById('cartAddCustomer').onclick=()=>openCustomerForm('orderCart','cartCustomer');
 document.getElementById('cartAddCake').onclick=()=>prepareCartCalculator('cake');
+document.getElementById('cartAddCupcake').onclick=openCupcakeCartPicker;
 document.getElementById('cartAddDonut').onclick=()=>prepareCartCalculator('donut');
 document.getElementById('cartAddBrownie').onclick=()=>prepareCartCalculator('brownie');
 document.getElementById('cartAddSeasonal').onclick=()=>prepareCartCalculator('seasonal');
@@ -2288,6 +2345,47 @@ function renderSeasonalMenus(){
   list.querySelectorAll('.seasonal-add-product').forEach(b=>b.onclick=()=>openSeasonalProductForm(b.dataset.id,''));
   list.querySelectorAll('.seasonal-edit-product').forEach(b=>b.onclick=()=>openSeasonalProductForm(b.dataset.menu,b.dataset.product));
   list.querySelectorAll('.seasonal-duplicate-menu').forEach(b=>b.onclick=()=>duplicateSeasonalMenu(b.dataset.id));
+}
+
+function openSeasonalCartPicker(){
+  syncOrderCartCustomerFromUI();
+  const cust=orderCartCustomer();if(!cust){alert('Choose the customer first.');return}
+  const menus=(S.seasonal_menus||[]).filter(m=>!['archived','ended'].includes(String(m.status||'').toLowerCase()));
+  if(!menus.length){alert('Create a seasonal menu first.');return}
+  const {wrap,card}=seasonalModal('Add Seasonal Item to New Order',
+    '<label>Seasonal Menu<select id="scMenu">'+menus.map(m=>'<option value="'+escapeHtml(m.id)+'">'+escapeHtml(m.name||'Seasonal Menu')+'</option>').join('')+'</select></label>'+
+    '<label>Seasonal Item<select id="scItem"></select></label>'+
+    '<label>Quantity<input id="scQty" type="number" min="1" step="1" value="1"></label>'+
+    '<div id="scSummary" class="price-card"></div>'+
+    '<div class="action-row"><button id="scAdd">Add Seasonal Item to Order</button><button id="scCancel" class="secondary">Cancel</button></div>'
+  );
+  const itemMap=new Map();
+  const refreshItems=()=>{
+    itemMap.clear();
+    const menu=seasonalMenuById(card.querySelector('#scMenu').value),sel=card.querySelector('#scItem');sel.innerHTML='';
+    (menu?.products||[]).forEach(p=>(p.variants||[]).forEach(v=>{
+      const key=p.id+'|'+v.id,c=seasonalVariantCost(v),price=Number(v.menu_price||0);
+      itemMap.set(key,{menu,p,v,c,price});
+      const o=document.createElement('option');o.value=key;o.textContent=p.name+' — '+v.size_label;sel.appendChild(o);
+    }));
+    refreshSummary();
+  };
+  const refreshSummary=()=>{
+    const x=itemMap.get(card.querySelector('#scItem').value),q=Math.max(1,Number(card.querySelector('#scQty').value||1)),box=card.querySelector('#scSummary');
+    if(!x){box.innerHTML='<div class="small">No seasonal item available in this menu.</div>';return}
+    box.innerHTML='<div><span>Item Cost</span><b>'+money(x.c.total*q)+'</b></div><div><span>Customer Price</span><b>'+money(x.price*q)+'</b></div><div><span>Profit</span><b>'+money((x.price-x.c.total)*q)+'</b></div>';
+  };
+  card.querySelector('#scMenu').onchange=refreshItems;card.querySelector('#scItem').onchange=refreshSummary;card.querySelector('#scQty').oninput=refreshSummary;
+  card.querySelector('#scCancel').onclick=()=>wrap.remove();
+  card.querySelector('#scAdd').onclick=()=>{
+    const x=itemMap.get(card.querySelector('#scItem').value),q=Math.max(1,Math.round(Number(card.querySelector('#scQty').value||1)));
+    if(!x){alert('Choose a seasonal item.');return}
+    if(!(x.price>0)){alert('Set the final menu price for this seasonal size first.');return}
+    const cost=x.c.total*q,price=x.price*q,label=x.p.name+' - '+x.v.size_label;
+    const item={product_type:'Seasonal',item:label,quantity:q,target_weight_g:0,base_cost:cost,cost,packaging_type:'Seasonal',packaging_cost:Number(x.c.pack||0)*q,customisation:0,delivery_needed:false,delivery_charge:0,deposit:0,price,note:'',seasonal_menu_name:x.menu.name,seasonal_product_name:x.p.name,seasonal_size:x.v.size_label,items:[{id:uid(),item:label,item_type:'Seasonal',quantity:q,price,base_cost:cost,cost,packaging_cost:Number(x.c.pack||0)*q,seasonal_menu_name:x.menu.name,seasonal_product_name:x.p.name,seasonal_size:x.v.size_label}]};
+    S.orderCart.items.push(item);localStorage.setItem(KEY,JSON.stringify(S));wrap.remove();renderOrderCart();go('orderCart');
+  };
+  refreshItems();
 }
 function openSeasonalOrder(){
   const menus=(S.seasonal_menus||[]).filter(m=>!['archived','ended'].includes(String(m.status||'').toLowerCase()));if(!menus.length){alert('Create a seasonal menu first.');return}
