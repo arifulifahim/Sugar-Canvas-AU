@@ -1,4 +1,4 @@
 {
-  "version": "70.0.0",
-  "name": "Customer quotations: include standard buttercream in product price; remove gram measurements"
+  "version": "71.0.0",
+  "name": "Order sync acknowledgements and resend missing order; laptop V402"
 }
