@@ -1,4 +1,4 @@
 {
-  "version": "73.0.0",
-  "name": "HTTPS-only sync and reserved order references; requires laptop V405 and trusted TLS certificate"
+  "version": "74.0.0",
+  "name": "Trusted HTTPS certificate setup instructions; laptop V406"
 }
