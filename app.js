@@ -7,7 +7,7 @@ function titleItem(v){return String(v||'').toLowerCase().replace(/\b\w/g,c=>c.to
 function uid(){return 'ph_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8)}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {device_id:uid(),last_sync:'Never',business:{name:'Sugar Canvas AU',abn:'',address:'',email:'',phone:'',payid:'',facebook_url:'https://www.facebook.com/sugarcanvas.au',instagram_url:'https://www.instagram.com/sugarcanvas.au',gst_registered:false},recipes:[],ingredients:[],suppliers:[],purchases:[],packaging:[],customers:[],orders:[],donut_menu:{bomboloni:{4:22,6:30,8:38,10:46},ring_glazed:{4:16,6:20,8:27},ring_cinnamon:{4:17,6:21,8:27},ring_assorted:{4:19,6:26,8:34,10:42},premium_assorted:{6:37,8:48,12:70},premium_single:{mango_passion:6.5,coffee_caramel:6.5,strawberry:6,blueberry:6}},changes:{customers:{},orders:{},purchases:{}},seasonal_menus:[],seasonalDirty:false,cakeDraft:{addons:[],customAddons:[]},donutDraft:{customItems:[],mixedPieces:[],boxes:[]},premium_donut_menu:{},donut_world:{},brownieDraft:{customItems:[]},orderCart:{active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0},lan:{server:'',token:'',device_id:'',device_name:''}}}
-const APP_VERSION='71.0.0';
+const APP_VERSION='72.0.0';
 let S=load();migratePhoneOrderReferences();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];
 if(S.orderCart.active&&S.orderCart.items.length===0){
   S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};
@@ -2791,11 +2791,16 @@ document.getElementById('syncNow').onclick=async()=>{
     if(!(S.lan&&S.lan.token&&S.lan.server)){alert('Pair this phone first.');return}
     const payload={schema:'sugar_canvas_phone_changes',version:12,generated_at:nowIso(),device_id:S.device_id,customers:Object.values(S.changes.customers),orders:Object.values(S.changes.orders),purchases:Object.values(S.changes.purchases),seasonal_menus:S.seasonalDirty?S.seasonal_menus:undefined};
     const enc=b64urlJson(payload);
-    if(enc.length>70000){alert('There are too many unsynced changes for Wi-Fi bridge sync. Use Backup File Sync once, then continue with Wi-Fi sync.');return}
+    if(enc.length>8000000){alert('Sync data is too large. Export Changes to Laptop instead. Your pending orders remain saved.');return}
     const ts=Math.floor(Date.now()/1000).toString();
     const sig=await hmacHex(S.lan.token,ts+'.'+enc);
-    const u=S.lan.server+'/sync?device_id='+encodeURIComponent(S.device_id)+'&ts='+encodeURIComponent(ts)+'&payload='+encodeURIComponent(enc)+'&sig='+encodeURIComponent(sig)+'&return='+encodeURIComponent(currentReturnUrl());
-    location.href=u;
+    localStorage.setItem(KEY,JSON.stringify(S));
+    const form=document.createElement('form');
+    form.method='POST';form.action=S.lan.server+'/sync';form.style.display='none';
+    for(const [name,value] of Object.entries({device_id:S.device_id,ts,payload:enc,sig,return:currentReturnUrl()})){
+      const input=document.createElement('input');input.type='hidden';input.name=name;input.value=value;form.appendChild(input);
+    }
+    document.body.appendChild(form);form.submit();
   }catch(err){alert('Could not start Wi-Fi sync: '+err.message)}
 };
 
@@ -2811,6 +2816,8 @@ document.getElementById('exportLaptop').onclick=()=>{
 };
 
 handleLanReturn();
+window.addEventListener('hashchange',()=>{if(handleLanReturn())renderAll();});
+window.addEventListener('pageshow',()=>{if(handleLanReturn())renderAll();});
 syncDonutQtyOptions();
 document.getElementById('cakeDate').value=todayIso();
 document.getElementById('donutDate').value=todayIso();document.getElementById('brownieDate').value=todayIso();
