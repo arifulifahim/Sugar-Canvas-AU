@@ -7,7 +7,7 @@ function titleItem(v){return String(v||'').toLowerCase().replace(/\b\w/g,c=>c.to
 function uid(){return 'ph_'+crypto.randomUUID()}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {device_id:uid(),last_sync:'Never',business:{name:'Sugar Canvas AU',abn:'',address:'',email:'',phone:'',payid:'',facebook_url:'https://www.facebook.com/sugarcanvas.au',instagram_url:'https://www.instagram.com/sugarcanvas.au',gst_registered:false},recipes:[],ingredients:[],suppliers:[],purchases:[],packaging:[],customers:[],orders:[],donut_menu:{bomboloni:{4:22,6:30,8:38,10:46},ring_glazed:{4:16,6:20,8:27},ring_cinnamon:{4:17,6:21,8:27},ring_assorted:{4:19,6:26,8:34,10:42},premium_assorted:{6:37,8:48,12:70},premium_single:{mango_passion:6.5,coffee_caramel:6.5,strawberry:6,blueberry:6}},changes:{customers:{},orders:{},purchases:{}},seasonal_menus:[],seasonalDirty:false,cakeDraft:{addons:[],customAddons:[]},donutDraft:{customItems:[],mixedPieces:[],boxes:[]},premium_donut_menu:{},donut_world:{},brownieDraft:{customItems:[]},orderCart:{active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0},lan:{server:'',token:'',device_id:'',device_name:''}}}
-const APP_VERSION='75.0.0';
+const APP_VERSION='76.0.0';
 let S=load();migratePhoneOrderReferences();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];
 if(S.orderCart.active&&S.orderCart.items.length===0){
   S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};
@@ -28,47 +28,92 @@ async function hmacHex(secret,msg){const enc=new TextEncoder();const key=await c
 function applyLaptopSnapshot(p,clearChanges=true){if(p?.reference_range){const r=p.reference_range,old=S.referenceRange;S.referenceRange={start:r.start,end:r.end,next:old?.start===r.start?Math.max(old.next,r.start):r.start};}if(!p||p.schema!=='sugar_canvas_phone_sync')throw new Error('Wrong laptop snapshot');S.business=p.business||S.business||{};const recipeMap=p.recipe_ingredient_map||{};S.recipes=(p.recipes||[]).map(r=>{const direct=Array.isArray(r.ingredients)?r.ingredients:[];const alt=Array.isArray(r.ingredient_lines)?r.ingredient_lines:(Array.isArray(r.recipe_ingredients)?r.recipe_ingredients:[]);const mapped=Array.isArray(recipeMap[String(r.id||'')])?recipeMap[String(r.id||'')]:[];const lines=direct.length?direct:(alt.length?alt:mapped);return {...r,ingredients:lines};});S.ingredients=p.ingredients||S.ingredients||[];S.suppliers=p.suppliers||[];S.finance_payment_methods=p.finance_payment_methods||S.finance_payment_methods||[{id:'',name:'Cash',type:'Cash'}];S.purchases=p.purchases||S.purchases||[];S.packaging=p.packaging||[];S.donut_menu=p.donut_menu||S.donut_menu;S.premium_donut_menu=p.premium_donut_menu||S.premium_donut_menu||{};S.donut_world=p.donut_world||S.donut_world||{};if(clearChanges||!S.seasonalDirty)S.seasonal_menus=p.seasonal_menus||S.seasonal_menus||[];
   const changedCustomers=new Set(Object.keys(S.changes.customers||{}));const changedOrders=new Set(Object.keys(S.changes.orders||{}));
   const byCid=new Map(S.customers.map(c=>[c.phone_sync_id||c.id,c]));(p.customers||[]).forEach(c=>{const id=c.phone_sync_id||c.id;if(clearChanges||!changedCustomers.has(id))byCid.set(id,c)});S.customers=[...byCid.values()];
-  const byOid=new Map(S.orders.map(o=>[o.phone_sync_id||o.id||o.order_no,o]));(p.orders||[]).forEach(o=>{const id=o.phone_sync_id||o.id||o.order_no;if(clearChanges||!changedOrders.has(id))byOid.set(id,o)});S.orders=[...byOid.values()];
-  if(clearChanges){S.changes={customers:{},orders:{},purchases:{}};S.seasonalDirty=false;}migratePhoneOrderReferences();ensurePhoneCustomerIds();S.last_sync=new Date().toLocaleString();prune();}
+  const byOid=new Map(),unidentified=[];
+  for(const o of S.orders||[]){const id=orderKey(o);if(!id||byOid.has(id))unidentified.push(o);else byOid.set(id,o);}
+  for(const o of p.orders||[]){const id=orderKey(o);if(!id)continue;const old=byOid.get(id);if(changedOrders.has(id))continue;if(old&&Number(old.sync_revision||0)>Number(o.sync_revision||0))continue;byOid.set(id,o);}
+  for(const [id,o] of Object.entries(S.changes.orders||{})){if(!o._deleted&&!byOid.has(id))byOid.set(id,{...o});}
+  S.orders=[...byOid.values(),...unidentified];
+  if(clearChanges){S.changes.customers={};S.changes.purchases={};S.seasonalDirty=false;}migratePhoneOrderReferences();ensurePhoneCustomerIds();S.last_sync=new Date().toLocaleString();prune();}
 function currentReturnUrl(){return location.origin+location.pathname}
-function acknowledgedOrderIds(data){
-  if(Array.isArray(data?.result?.ack_order_ids))return new Set(data.result.ack_order_ids.map(String));
-  return new Set((data?.snapshot?.orders||[]).map(orderKey));
+const ORDER_RECOVERY_PREFIX=KEY+':order-recovery:';
+function orderRecoveryKeys(){
+  const keys=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k?.startsWith(ORDER_RECOVERY_PREFIX))keys.push(k);}
+  return keys.sort();
+}
+function backupOrders(reason){
+  const cutoff=Date.now()-30*86400000;
+  const keys=orderRecoveryKeys();
+  const content=JSON.stringify({orders:S.orders||[],pending:S.changes?.orders||{}});
+  const latest=keys[keys.length-1];
+  if(latest){try{if(JSON.parse(localStorage.getItem(latest)).content===content)return;}catch(e){}}
+  for(const k of keys){const stamp=Number(k.slice(ORDER_RECOVERY_PREFIX.length).split('-')[0]);if(Number.isFinite(stamp)&&stamp<cutoff)localStorage.removeItem(k);}
+  localStorage.setItem(ORDER_RECOVERY_PREFIX+Date.now()+'-'+uid(),JSON.stringify({created_at:nowIso(),reason,content}));
+}
+function prepareOrderQueue(){
+  for(const [id,order] of Object.entries(S.changes.orders||{})){
+    if(!order.sync_change_id)order.sync_change_id=uid();
+    order.sync_created_at=order.sync_created_at||order.created||nowIso();
+    order.sync_modified_at=order.sync_modified_at||order.modified_at||nowIso();
+    if(order.sync_base_revision===undefined)order.sync_base_revision=Number.isInteger(order.sync_revision)?order.sync_revision:null;
+  }
+}
+function verifiedOrderAcks(data,pending){
+  const receipts=data?.result?.ack_order_changes||{},rows=new Map((data?.snapshot?.orders||[]).map(o=>[orderKey(o),o]));
+  const accepted=new Set();
+  for(const [id,o] of Object.entries(pending)){
+    const remote=rows.get(id);
+    if(!o._deleted&&o.sync_change_id&&receipts[id]===o.sync_change_id&&remote&&Number.isInteger(remote.sync_revision)&&remote.sync_revision>0)accepted.add(id);
+  }
+  return accepted;
 }
 function handleLanReturn(){
   const raw=location.hash||'';
   if(!raw.startsWith('#lanPair=')&&!raw.startsWith('#lanSync='))return false;
+  let original=null;
   try{
     const pair=raw.startsWith('#lanPair='),data=decodeB64urlJson(raw.substring(9));
-    if(!data.ok||data.snapshot?.schema!=='sugar_canvas_phone_sync')throw new Error('Sync failed or snapshot invalid');
+    if(!data.ok||data.snapshot?.schema!=='sugar_canvas_phone_sync')throw Error('Invalid sync reply');
+    backupOrders('before receiving laptop data');
+    original=JSON.stringify(S);
     if(pair){
       S.lan={server:data.server||'',token:data.token||'',device_id:data.device_id||S.device_id,device_name:S.lan?.device_name||'Phone'};
       applyLaptopSnapshot(data.snapshot,false);
-      alert('Phone paired. Pending changes are preserved. Press Sync Now to send them.');
     }else{
-      const pending=S.changes.orders||{},ack=acknowledgedOrderIds(data),remaining={};
-      for(const [id,order] of Object.entries(pending))if(!ack.has(String(id)))remaining[id]=order;
+      const pending=S.changes.orders||{},ack=verifiedOrderAcks(data,pending),remaining={};
+      for(const [id,o] of Object.entries(pending))if(!ack.has(id))remaining[id]=o;
       S.changes.orders=remaining;
       applyLaptopSnapshot(data.snapshot,false);
+      S.orderSyncConflicts=data.result?.reference_conflicts||[];
       S.changes.customers={};S.changes.purchases={};S.seasonalDirty=false;
-      const n=Object.keys(pending).length-Object.keys(remaining).length,left=Object.keys(remaining).length;
-      alert('Laptop acknowledged '+n+' order change(s). '+left+' still pending. '+(data.result?.reference_conflicts||[]).map(c=>'Conflict: '+(c.reference||'unknown')+' — '+(c.incoming_customer||c.reason||'review required')).join('\n')+' '+(left?'Review conflicts or export changes.':'Order queue is clear.'));
+      S.lastOrderSyncReport={at:nowIso(),acknowledged:ack.size,pending:Object.keys(remaining).length};
     }
     localStorage.setItem(KEY,JSON.stringify(S));
     history.replaceState(null,'',location.pathname+location.search);
+    if(pair)alert('Phone paired. Pending orders preserved.');
+    else{const report=S.lastOrderSyncReport;alert('Laptop acknowledged '+report.acknowledged+' order change(s). '+report.pending+' still pending.\n'+(S.orderSyncConflicts||[]).map(c=>(c.reference||'Order')+': '+(c.reason||'Duplicate reference — review required')).join('\n'));}
     return true;
-  }catch(e){alert('Could not finish Wi-Fi sync: '+e.message+'. Pending orders retained.');return false}
+  }catch(e){
+    if(original)S=JSON.parse(original);
+    alert('Sync not applied: '+e.message+'. Existing orders and pending changes retained. Export recovery before retrying.');
+    return false;
+  }
 }
 
 function markCustomer(c){S.changes.customers[c.phone_sync_id||c.id]=c}
 function markOrder(o){
-  const id=orderKey(o);
-  if(!id)return;
+  let id=orderKey(o);
+  if(!id)id=uid();
+  const old=S.changes.orders[id];
   o.phone_sync_id=id;
-  S.changes.orders[id]={...o,phone_sync_id:id};
+  o.sync_created_at=o.sync_created_at||o.created||nowIso();
+  o.sync_modified_at=nowIso();
+  o.modified_at=o.sync_modified_at;
+  o.sync_base_revision=old?.sync_base_revision!==undefined?old.sync_base_revision:(Number.isInteger(o.sync_revision)?o.sync_revision:null);
+  o.sync_change_id=uid();
+  S.changes.orders[id]=JSON.parse(JSON.stringify(o));
 }
 function markPurchase(p){S.changes.purchases[p.phone_sync_id]=p}
-function orderKey(o){return String(o?.phone_sync_id||o?.id||o?.order_no||'')}
+function orderKey(o){const id=String(o?.phone_sync_id||o?.id||'');return /^(?:REF|ORD|INV)-/i.test(id)?'':id}
 function findOrder(id){return S.orders.find(o=>orderKey(o)===String(id||''))}
 function nextSequentialRef(field,prefix,start=1001){
   if(field==='order_no')return nextOrderReference();
@@ -220,15 +265,8 @@ function clearEditMode(){
   document.getElementById('confirmDonutOrder').textContent='Confirm Order';
 }
 
-function prune(){
-  const cutoff=new Date();cutoff.setDate(cutoff.getDate()-30);
-  S.orders=S.orders.filter(o=>{
-    const d=new Date(o.created||o.date||0); const del=new Date(o.date||0);
-    const st=String(o.workflow_status||o.status||'').toLowerCase();
-    const active=!['completed','cancelled','finalised'].includes(st);
-    return !!S.changes?.orders?.[orderKey(o)] || active || del>=new Date(new Date().toDateString()) || d>=cutoff || del>=cutoff;
-  });
-}
+function prune(){/* Never remove orders from local storage during sync. */}
+
 function activePageId(){return document.querySelector('.page.active')?.id||''}
 function orderCartHasUnsavedWork(){
   if(!S.orderCart?.active)return false;
@@ -1259,8 +1297,7 @@ function openCombineQuotes(){
     const first=rows[0],customer=first.customer,orderNo=nextSequentialRef('order_no','ORD-',1001),items=[],sourceIds=[];
     let cost=0,price=0,deposit=0,packaging=0,customisation=0,delivery=0;
     rows.forEach(o=>{sourceIds.push(orderKey(o));cost+=Number(o.cost||o.base_cost||0);price+=Number(o.price||0);deposit+=Number(o.deposit||0);packaging+=Number(o.packaging_cost||0);customisation+=Number(o.customisation||0);delivery+=Number(o.delivery_charge||0);if(Array.isArray(o.items)&&o.items.length)o.items.forEach(x=>items.push({...x,id:x.id||uid(),source_order_no:o.order_no||''}));else items.push({id:uid(),item:o.item||'Order Item',item_type:o.product_type||'Order',quantity:o.quantity||1,price:o.price||0,base_cost:o.cost||o.base_cost||0,source_order_no:o.order_no||''})});
-    sourceIds.forEach(id=>{S.changes.orders[id]={phone_sync_id:id,_deleted:true,modified_at:nowIso()}});
-    S.orders=S.orders.filter(o=>!sourceIds.includes(orderKey(o)));
+    alert('Combining existing quotations is temporarily restricted to the laptop to protect source orders.');return;
     const snapshot={};Object.keys(first).filter(k=>k.startsWith('customer_')).forEach(k=>snapshot[k]=first[k]);
     const combined={...snapshot,phone_sync_id:uid(),order_no:orderNo,quote_no:orderNo,quote_created_date:todayIso(),customer,item:'Combined Order - '+items.length+' item(s)',items,quantity:items.reduce((n,x)=>n+Number(x.quantity||1),0),target_weight_g:0,product_type:'Combined',date:card.querySelector('#cqDate').value||todayIso(),base_cost:cost,cost,packaging_type:'Multiple',packaging_cost:packaging,customisation,delivery_needed:rows.some(o=>o.delivery_needed),delivery_charge:delivery,price,deposit,status:'Quotation',minimum_deposit_required:minimumConfirmDeposit(price,cost),workflow_status:'',note:'Combined from '+rows.map(o=>o.order_no||'quote').join(', '),combined_source_orders:rows.map(o=>o.order_no||''),created:todayIso(),modified_at:nowIso()};
     S.orders.unshift(combined);markOrder(combined);save();wrap.remove();alert('Combined quotation saved as '+orderNo+'.');renderOrders();
@@ -1984,14 +2021,8 @@ function startEditOrder(id){
   document.getElementById('confirmCakeOrder').textContent='Update Order';
   renderAddonChoices();cakeCalc();go('cake');
 }
-function deleteSelectedOrder(){
-  const o=findOrder(S.selectedOrderId);if(!o)return;
-  if(!confirm(`Delete this order for ${o.customer||'customer'}? This will also delete it from the laptop after the next sync.`))return;
-  const id=orderKey(o);
-  S.orders=S.orders.filter(x=>orderKey(x)!==id);
-  S.changes.orders[id]={phone_sync_id:id,_deleted:true,modified_at:nowIso()};
-  S.selectedOrderId='';save();go('orders');
-}
+function deleteSelectedOrder(){alert('Order deletion is temporarily restricted to the laptop. This protects both copies during sync.');}
+
 document.getElementById('completeOrderBtn').onclick=completeSelectedOrder;
 document.getElementById('editOrderBtn').onclick=()=>startEditOrder(S.selectedOrderId);
 document.getElementById('deleteOrderBtn').onclick=deleteSelectedOrder;
@@ -2743,6 +2774,7 @@ document.getElementById('importLaptop').addEventListener('change',async e=>{
   if(!f)return;
   try{
     const p=JSON.parse(await f.text());
+    backupOrders('before file import');
     applyLaptopSnapshot(p,false);
     S.last_sync=new Date().toLocaleString();
     prune();
@@ -2788,6 +2820,13 @@ const retryOrdersButton=document.createElement('button');
 retryOrdersButton.textContent='Resend Missing Order';
 retryOrdersButton.className='secondary';
 document.getElementById('syncNow').insertAdjacentElement('afterend',retryOrdersButton);
+const recoveryBtn=document.createElement('button');recoveryBtn.className='secondary';recoveryBtn.textContent='Export Order Recovery';
+retryOrdersButton.insertAdjacentElement('afterend',recoveryBtn);
+recoveryBtn.onclick=()=>{
+  const copies=orderRecoveryKeys().map(k=>{try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}}).filter(Boolean);
+  const blob=new Blob([JSON.stringify({schema:'sugar_canvas_order_recovery',created_at:nowIso(),orders:S.orders,pending:S.changes.orders,copies},null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='sugar_canvas_order_recovery_'+todayIso()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+};
 retryOrdersButton.onclick=()=>{
   const ref=prompt('Enter the exact reference of the order missing from the laptop (for example REF-1049).');
   if(!ref)return;
@@ -2800,12 +2839,16 @@ document.getElementById('syncNow').onclick=async()=>{
   try{
     if(!(S.lan&&S.lan.token&&S.lan.server)){alert('Pair this phone first.');return}
     if(!normaliseLanServer(S.lan.server)){alert('Enter the private Wi-Fi laptop address in Sync settings.');return}
-    const payload={schema:'sugar_canvas_phone_changes',version:12,reference_range:S.referenceRange?{start:S.referenceRange.start,end:S.referenceRange.end}:undefined,reference_range_exhausted:!!S.referenceRange&&S.referenceRange.next>S.referenceRange.end,generated_at:nowIso(),device_id:S.device_id,customers:Object.values(S.changes.customers),orders:Object.values(S.changes.orders),purchases:Object.values(S.changes.purchases),seasonal_menus:S.seasonalDirty?S.seasonal_menus:undefined};
+    prepareOrderQueue();backupOrders('before Wi-Fi sync');localStorage.setItem(KEY,JSON.stringify(S));
+    const payload={schema:'sugar_canvas_phone_changes',version:13,reference_range:S.referenceRange?{start:S.referenceRange.start,end:S.referenceRange.end}:undefined,reference_range_exhausted:!!S.referenceRange&&S.referenceRange.next>S.referenceRange.end,generated_at:nowIso(),device_id:S.device_id,customers:Object.values(S.changes.customers),orders:Object.values(S.changes.orders),purchases:Object.values(S.changes.purchases),seasonal_menus:S.seasonalDirty?S.seasonal_menus:undefined};
     const enc=b64urlJson(payload);
     if(enc.length>8000000){alert('Sync data is too large. Export Changes to Laptop instead. Your pending orders remain saved.');return}
     const ts=Math.floor(Date.now()/1000).toString();
     const sig=await hmacHex(S.lan.token,ts+'.'+enc);
     localStorage.setItem(KEY,JSON.stringify(S));
+    const query=new URLSearchParams({device_id:S.device_id,ts,payload:enc,sig,return:currentReturnUrl()}).toString();
+    if(query.length<=24000){location.href=normaliseLanServer(S.lan.server)+'/sync?'+query;return;}
+    if(!confirm('This sync is too large for the original Wi-Fi transfer. Continue using a form (your browser may warn about HTTP), or Cancel and use Export Changes to Laptop?'))return;
     const form=document.createElement('form');
     form.method='POST';form.action=S.lan.server+'/sync';form.style.display='none';
     for(const [name,value] of Object.entries({device_id:S.device_id,ts,payload:enc,sig,return:currentReturnUrl()})){
@@ -2816,6 +2859,7 @@ document.getElementById('syncNow').onclick=async()=>{
 };
 
 document.getElementById('exportLaptop').onclick=()=>{
+  try{prepareOrderQueue();backupOrders('before file export');localStorage.setItem(KEY,JSON.stringify(S));}catch(e){alert('Recovery storage is full or unavailable. Export Order Recovery before continuing.');return;}
   const payload={schema:'sugar_canvas_phone_changes',version:11,generated_at:nowIso(),device_id:S.device_id,customers:Object.values(S.changes.customers),orders:Object.values(S.changes.orders),purchases:Object.values(S.changes.purchases),seasonal_menus:S.seasonalDirty?S.seasonal_menus:undefined};
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
   const a=document.createElement('a');
