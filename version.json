@@ -1,4 +1,4 @@
 {
-  "version": "71.0.0",
-  "name": "Order sync acknowledgements and resend missing order; laptop V402"
+  "version": "72.0.0",
+  "name": "Signed POST Wi-Fi sync and return navigation; requires laptop V403"
 }
