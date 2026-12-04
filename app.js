@@ -4,20 +4,20 @@ function nowIso(){return new Date().toISOString()}
 function todayIso(){return new Date().toISOString().slice(0,10)}
 function money(n){return '$'+Number(n||0).toFixed(2)}
 function titleItem(v){return String(v||'').toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()).replace(/\bAnd\b/g,'and').replace(/\bOf\b/g,'of')}
-function uid(){return 'ph_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8)}
+function uid(){return 'ph_'+crypto.randomUUID()}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {device_id:uid(),last_sync:'Never',business:{name:'Sugar Canvas AU',abn:'',address:'',email:'',phone:'',payid:'',facebook_url:'https://www.facebook.com/sugarcanvas.au',instagram_url:'https://www.instagram.com/sugarcanvas.au',gst_registered:false},recipes:[],ingredients:[],suppliers:[],purchases:[],packaging:[],customers:[],orders:[],donut_menu:{bomboloni:{4:22,6:30,8:38,10:46},ring_glazed:{4:16,6:20,8:27},ring_cinnamon:{4:17,6:21,8:27},ring_assorted:{4:19,6:26,8:34,10:42},premium_assorted:{6:37,8:48,12:70},premium_single:{mango_passion:6.5,coffee_caramel:6.5,strawberry:6,blueberry:6}},changes:{customers:{},orders:{},purchases:{}},seasonal_menus:[],seasonalDirty:false,cakeDraft:{addons:[],customAddons:[]},donutDraft:{customItems:[],mixedPieces:[],boxes:[]},premium_donut_menu:{},donut_world:{},brownieDraft:{customItems:[]},orderCart:{active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0},lan:{server:'',token:'',device_id:'',device_name:''}}}
-const APP_VERSION='72.0.0';
+const APP_VERSION='73.0.0';
 let S=load();migratePhoneOrderReferences();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];
 if(S.orderCart.active&&S.orderCart.items.length===0){
   S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};
 }if(!Number(S.cakeDraft.profitPct)||Number(S.cakeDraft.profitPct)<80)S.cakeDraft.profitPct=80;if(!('editingOrderId' in S))S.editingOrderId='';if(!('selectedOrderId' in S))S.selectedOrderId='';if(!('selectedRecipeId' in S))S.selectedRecipeId='';
 function save(){localStorage.setItem(KEY,JSON.stringify(S));renderAll()}
-function normaliseLanServer(v){let s=String(v||'').trim().replace(/\/$/,'');if(!s)return '';if(!/^https?:\/\//i.test(s))s='http://'+s;return s}
+function normaliseLanServer(v){let s=String(v||'').trim().replace(/\/$/,'');if(!s)return '';if(!/^https?:\/\//i.test(s))s='https://'+s;return /^https:\/\//i.test(s)?s:''}
 function b64urlJson(obj){const bytes=new TextEncoder().encode(JSON.stringify(obj));let bin='';bytes.forEach(b=>bin+=String.fromCharCode(b));return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function decodeB64urlJson(s){s=String(s||'').replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const bin=atob(s);const bytes=new Uint8Array([...bin].map(c=>c.charCodeAt(0)));return JSON.parse(new TextDecoder().decode(bytes))}
 async function hmacHex(secret,msg){const enc=new TextEncoder();const key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);const sig=await crypto.subtle.sign('HMAC',key,enc.encode(msg));return [...new Uint8Array(sig)].map(b=>b.toString(16).padStart(2,'0')).join('')}
-function applyLaptopSnapshot(p,clearChanges=true){if(!p||p.schema!=='sugar_canvas_phone_sync')throw new Error('Wrong laptop snapshot');S.business=p.business||S.business||{};const recipeMap=p.recipe_ingredient_map||{};S.recipes=(p.recipes||[]).map(r=>{const direct=Array.isArray(r.ingredients)?r.ingredients:[];const alt=Array.isArray(r.ingredient_lines)?r.ingredient_lines:(Array.isArray(r.recipe_ingredients)?r.recipe_ingredients:[]);const mapped=Array.isArray(recipeMap[String(r.id||'')])?recipeMap[String(r.id||'')]:[];const lines=direct.length?direct:(alt.length?alt:mapped);return {...r,ingredients:lines};});S.ingredients=p.ingredients||S.ingredients||[];S.suppliers=p.suppliers||[];S.finance_payment_methods=p.finance_payment_methods||S.finance_payment_methods||[{id:'',name:'Cash',type:'Cash'}];S.purchases=p.purchases||S.purchases||[];S.packaging=p.packaging||[];S.donut_menu=p.donut_menu||S.donut_menu;S.premium_donut_menu=p.premium_donut_menu||S.premium_donut_menu||{};S.donut_world=p.donut_world||S.donut_world||{};if(clearChanges||!S.seasonalDirty)S.seasonal_menus=p.seasonal_menus||S.seasonal_menus||[];
+function applyLaptopSnapshot(p,clearChanges=true){if(p?.reference_range){const r=p.reference_range,old=S.referenceRange;S.referenceRange={start:r.start,end:r.end,next:old?.start===r.start?Math.max(old.next,r.start):r.start};}if(!p||p.schema!=='sugar_canvas_phone_sync')throw new Error('Wrong laptop snapshot');S.business=p.business||S.business||{};const recipeMap=p.recipe_ingredient_map||{};S.recipes=(p.recipes||[]).map(r=>{const direct=Array.isArray(r.ingredients)?r.ingredients:[];const alt=Array.isArray(r.ingredient_lines)?r.ingredient_lines:(Array.isArray(r.recipe_ingredients)?r.recipe_ingredients:[]);const mapped=Array.isArray(recipeMap[String(r.id||'')])?recipeMap[String(r.id||'')]:[];const lines=direct.length?direct:(alt.length?alt:mapped);return {...r,ingredients:lines};});S.ingredients=p.ingredients||S.ingredients||[];S.suppliers=p.suppliers||[];S.finance_payment_methods=p.finance_payment_methods||S.finance_payment_methods||[{id:'',name:'Cash',type:'Cash'}];S.purchases=p.purchases||S.purchases||[];S.packaging=p.packaging||[];S.donut_menu=p.donut_menu||S.donut_menu;S.premium_donut_menu=p.premium_donut_menu||S.premium_donut_menu||{};S.donut_world=p.donut_world||S.donut_world||{};if(clearChanges||!S.seasonalDirty)S.seasonal_menus=p.seasonal_menus||S.seasonal_menus||[];
   const changedCustomers=new Set(Object.keys(S.changes.customers||{}));const changedOrders=new Set(Object.keys(S.changes.orders||{}));
   const byCid=new Map(S.customers.map(c=>[c.phone_sync_id||c.id,c]));(p.customers||[]).forEach(c=>{const id=c.phone_sync_id||c.id;if(clearChanges||!changedCustomers.has(id))byCid.set(id,c)});S.customers=[...byCid.values()];
   const byOid=new Map(S.orders.map(o=>[o.phone_sync_id||o.id||o.order_no,o]));(p.orders||[]).forEach(o=>{const id=o.phone_sync_id||o.id||o.order_no;if(clearChanges||!changedOrders.has(id))byOid.set(id,o)});S.orders=[...byOid.values()];
@@ -44,7 +44,7 @@ function handleLanReturn(){
       applyLaptopSnapshot(data.snapshot,false);
       S.changes.customers={};S.changes.purchases={};S.seasonalDirty=false;
       const n=Object.keys(pending).length-Object.keys(remaining).length,left=Object.keys(remaining).length;
-      alert('Laptop acknowledged '+n+' order change(s). '+left+' still pending. '+(left?'Retry Sync Now or export changes.':'Order queue is clear.'));
+      alert('Laptop acknowledged '+n+' order change(s). '+left+' still pending. '+(data.result?.reference_conflicts||[]).map(c=>'Conflict: '+(c.reference||'unknown')+' — '+(c.incoming_customer||c.reason||'review required')).join('\n')+' '+(left?'Review conflicts or export changes.':'Order queue is clear.'));
     }
     localStorage.setItem(KEY,JSON.stringify(S));
     history.replaceState(null,'',location.pathname+location.search);
@@ -63,6 +63,7 @@ function markPurchase(p){S.changes.purchases[p.phone_sync_id]=p}
 function orderKey(o){return String(o?.phone_sync_id||o?.id||o?.order_no||'')}
 function findOrder(id){return S.orders.find(o=>orderKey(o)===String(id||''))}
 function nextSequentialRef(field,prefix,start=1001){
+  if(field==='order_no')return nextOrderReference();
   let max=start-1;
   (S.orders||[]).forEach(o=>{
     const v=String(o?.[field]||'').trim().toUpperCase();
@@ -92,20 +93,17 @@ function migratePhoneOrderReferences(){
   });
 }
 function nextOrderReference(){
-  let max=1000;
-  (S.orders||[]).forEach(o=>{
-    [o?.order_reference,o?.quote_no,o?.legacy_invoice_reference].forEach(raw=>{
-      const m=String(raw||'').trim().toUpperCase().match(/^(?:REF|INV)-(\d+)$/);
-      if(m)max=Math.max(max,Number(m[1]||0));
-    });
-  });
-  return 'REF-'+String(max+1);
+  const range=S.referenceRange;
+  if(!range||range.next>range.end)return 'DRAFT-'+uid();
+  const n=range.next++;
+  localStorage.setItem(KEY,JSON.stringify(S));
+  return 'REF-'+n;
 }
 function ensureOrderNumber(o){
   if(!o)return '';
   migratePhoneOrderReferences();
   let n=String(o.order_reference||o.quote_no||o.order_no||'').trim().toUpperCase();
-  if(!/^REF-\d+$/i.test(n))n=nextOrderReference();
+  if(!/^REF-\d+$/i.test(n)){n=nextOrderReference();if(!/^REF-\d+$/.test(n))throw new Error('Sync securely to obtain an official order reference before sharing a quotation.');}
   o.order_reference=n;
   o.order_no=n;
   return n;
@@ -2789,7 +2787,8 @@ retryOrdersButton.onclick=()=>{
 document.getElementById('syncNow').onclick=async()=>{
   try{
     if(!(S.lan&&S.lan.token&&S.lan.server)){alert('Pair this phone first.');return}
-    const payload={schema:'sugar_canvas_phone_changes',version:12,generated_at:nowIso(),device_id:S.device_id,customers:Object.values(S.changes.customers),orders:Object.values(S.changes.orders),purchases:Object.values(S.changes.purchases),seasonal_menus:S.seasonalDirty?S.seasonal_menus:undefined};
+    if(!/^https:\/\//i.test(S.lan.server)){alert('Insecure HTTP sync disabled. Pair with the trusted HTTPS laptop address.');return}
+    const payload={schema:'sugar_canvas_phone_changes',version:12,reference_range:S.referenceRange?{start:S.referenceRange.start,end:S.referenceRange.end}:undefined,reference_range_exhausted:!!S.referenceRange&&S.referenceRange.next>S.referenceRange.end,generated_at:nowIso(),device_id:S.device_id,customers:Object.values(S.changes.customers),orders:Object.values(S.changes.orders),purchases:Object.values(S.changes.purchases),seasonal_menus:S.seasonalDirty?S.seasonal_menus:undefined};
     const enc=b64urlJson(payload);
     if(enc.length>8000000){alert('Sync data is too large. Export Changes to Laptop instead. Your pending orders remain saved.');return}
     const ts=Math.floor(Date.now()/1000).toString();
