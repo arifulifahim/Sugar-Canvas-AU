@@ -7,7 +7,7 @@ function titleItem(v){return String(v||'').toLowerCase().replace(/\b\w/g,c=>c.to
 function uid(){return 'ph_'+crypto.randomUUID()}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {device_id:uid(),last_sync:'Never',business:{name:'Sugar Canvas AU',abn:'',address:'',email:'',phone:'',payid:'',facebook_url:'https://www.facebook.com/sugarcanvas.au',instagram_url:'https://www.instagram.com/sugarcanvas.au',gst_registered:false},recipes:[],ingredients:[],suppliers:[],purchases:[],packaging:[],customers:[],orders:[],donut_menu:{bomboloni:{4:22,6:30,8:38,10:46},ring_glazed:{4:16,6:20,8:27},ring_cinnamon:{4:17,6:21,8:27},ring_assorted:{4:19,6:26,8:34,10:42},premium_assorted:{6:37,8:48,12:70},premium_single:{mango_passion:6.5,coffee_caramel:6.5,strawberry:6,blueberry:6}},changes:{customers:{},orders:{},purchases:{}},seasonal_menus:[],seasonalDirty:false,cakeDraft:{addons:[],customAddons:[]},donutDraft:{customItems:[],mixedPieces:[],boxes:[]},premium_donut_menu:{},donut_world:{},brownieDraft:{customItems:[]},orderCart:{active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0},lan:{server:'',token:'',device_id:'',device_name:''}}}
-const APP_VERSION='76.0.0';
+const APP_VERSION='77.0.0';
 let S=load();migratePhoneOrderReferences();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];
 if(S.orderCart.active&&S.orderCart.items.length===0){
   S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};
@@ -653,6 +653,25 @@ document.getElementById('cartDeposit').oninput=()=>{S.orderCart.deposit=Number(d
 document.getElementById('cartSaveQuote').onclick=()=>finishOrderCart('Quotation');
 document.getElementById('cartConfirmOrder').onclick=()=>finishOrderCart('Confirmed');
 document.getElementById('cartCancel').onclick=()=>{if(confirm('This New Order has not been saved.\n\nDiscard it and go back?')){clearOrderCart();save();go('home',{force:true})}};
+function cakePackagingRows(){
+  if(Array.isArray(S.cakeDraft.packagingItems))return S.cakeDraft.packagingItems;
+  const p=S.packaging.find(x=>String(x.id)===document.getElementById('cakePackaging').value);
+  if(!p)return [];
+  return [{id:p.id,name:p.name,quantity:1,unit_cost:Number(p.box_price||0)+Number(p.board_price||0)||Number(p.total_cost||0)}];
+}
+const multiPackBtn=document.createElement('button');multiPackBtn.type='button';multiPackBtn.className='secondary';multiPackBtn.textContent='Multiple packaging';
+document.getElementById('cakePackaging').insertAdjacentElement('afterend',multiPackBtn);
+const multiPackSummary=document.createElement('div');multiPackSummary.className='small muted';multiPackBtn.insertAdjacentElement('afterend',multiPackSummary);
+document.getElementById('cakePackaging').addEventListener('change',()=>{delete S.cakeDraft.packagingItems;cakeCalc();localStorage.setItem(KEY,JSON.stringify(S));});
+multiPackBtn.onclick=()=>{
+  const rows=cakePackagingRows().map(x=>({...x}));
+  const dlg=seasonalModal('Packaging for this product','<label>Packaging<select id="mpType">'+S.packaging.map(p=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(p.name)+'</option>').join('')+'</select></label><label>Quantity<input id="mpQty" type="number" min="1" step="1" value="1"></label><button id="mpAdd">Add packaging</button><div id="mpRows"></div><button id="mpSave">Apply</button><button class="secondary" id="mpCancel">Cancel</button>');
+  const el=id=>dlg.card.querySelector('#'+id);
+  function refresh(){el('mpRows').innerHTML=rows.map((r,i)=>'<div class="action-row"><span>'+escapeHtml(r.name)+' × '+r.quantity+' — '+money(r.quantity*r.unit_cost)+'</span><button data-mp="'+i+'" class="secondary">Remove</button></div>').join('');el('mpRows').querySelectorAll('[data-mp]').forEach(b=>b.onclick=()=>{rows.splice(Number(b.dataset.mp),1);refresh()});}
+  el('mpAdd').onclick=()=>{const p=S.packaging.find(x=>String(x.id)===el('mpType').value),q=Number(el('mpQty').value);if(!p||!Number.isInteger(q)||q<1){alert('Choose packaging and a positive whole quantity.');return;}rows.push({id:p.id,name:p.name,quantity:q,unit_cost:Number(p.box_price||0)+Number(p.board_price||0)||Number(p.total_cost||0)});refresh();};
+  el('mpSave').onclick=()=>{S.cakeDraft.packagingItems=rows;document.getElementById('cakePackaging').value='';dlg.wrap.remove();cakeCalc();localStorage.setItem(KEY,JSON.stringify(S));};
+  el('mpCancel').onclick=()=>dlg.wrap.remove();refresh();
+};
 function cakeCalc(){
   const r=S.recipes.find(x=>x.id===document.getElementById('cakeRecipe').value);
   const w=Number(document.getElementById('cakeWeight').value||500);
@@ -660,7 +679,9 @@ function cakeCalc(){
   const p=S.packaging.find(x=>x.id===document.getElementById('cakePackaging').value);
 
   const componentPack=Number(p?.box_price||0)+Number(p?.board_price||0);
-  const rawPack=componentPack>0?componentPack:Number(p?.total_cost||0);
+  const packagingItems=cakePackagingRows();
+  const rawPack=packagingItems.reduce((n,x)=>n+Number(x.quantity)*Number(x.unit_cost),0);
+  multiPackSummary.textContent=packagingItems.map(x=>x.name+' × '+x.quantity).join(' + ');
   const pack=adjustedPackagingCost(rawPack);
   const customizationCost=Math.max(0,Number(document.getElementById('cakeCustomizationCost').value||0));
 
@@ -682,7 +703,7 @@ function cakeCalc(){
 
   return {
     cost,selling,customerPrice,deliveryCharge,profitPct:pct,
-    rawPack,pack,recipe:r,packaging:p,recipeCost,
+    rawPack,pack,recipe:r,packaging:p,packagingItems,recipeCost,
     addonRows,addonCost,customizationCost
   };
 }
@@ -938,7 +959,7 @@ function saveCake(status){
     return;
   }
 
-  const cakeLine={item:r.name,recipe:r.name,item_type:'Cake',quantity:q,target_weight_g:w,base_cost:calc.recipeCost,packaging_type:'',packaging_cost:0,customisation:0,price:0};
+  const cakeLine={item:r.name,recipe:r.name,item_type:'Cake',quantity:q,target_weight_g:w,base_cost:calc.recipeCost,packaging_type:calc.packagingItems.map(x=>x.name+' × '+x.quantity).join(' + '),packaging_items:calc.packagingItems,packaging_cost:calc.rawPack,customisation:0,price:0};
   const addonLines=calc.addonRows.map(a=>({
     item:a.item,recipe:a.recipe||'',recipe_id:a.id||'',item_type:'Add-On',
     quantity:a.quantity||1,target_weight_g:w,raw_cost:Number(a.raw_cost||0),
@@ -954,7 +975,7 @@ function saveCake(status){
     ...(existing||{}),...customerSnapshot(customerRecord),phone_sync_id:syncId,quote_no:quoteNo,order_no:orderNo,quote_created_date:status==='Quotation'?(existing?.quote_created_date||todayIso()):(existing?.quote_created_date||''),confirmed_date:status==='Confirmed'?(existing?.confirmed_date||todayIso()):(existing?.confirmed_date||''),customer,item:r.name,recipe:r.name,quantity:q,target_weight_g:w,
     date:document.getElementById('cakeDate').value||todayIso(),
     base_cost:calc.cost,cost:calc.cost,
-    packaging_type:calc.packaging?.name||'',packaging_raw_cost:calc.rawPack,packaging_cost:calc.pack,
+    packaging_type:calc.packagingItems.map(x=>x.name+' × '+x.quantity).join(' + '),packaging_items:calc.packagingItems,packaging_raw_cost:calc.rawPack,packaging_cost:calc.pack,
     customisation:calc.customizationCost,addon_cost:calc.addonCost,profit_percent:calc.profitPct,
     calculated_selling_price:calc.selling,
     pricing_formula_version:'v345_cost_overhead_referrals',
@@ -2000,6 +2021,7 @@ function startEditOrder(id){
   document.getElementById('cakeQty').value=Number(o.quantity||1);
   const packaging=S.packaging.find(p=>String(p.name).toLowerCase()===String(o.packaging_type||'').toLowerCase());
   document.getElementById('cakePackaging').value=packaging?.id||'';
+  if(Array.isArray(o.packaging_items))S.cakeDraft.packagingItems=o.packaging_items.map(x=>({...x}));else delete S.cakeDraft.packagingItems;
   document.getElementById('cakeCustomizationCost').value=Number(o.customisation||0);
   document.getElementById('cakeDate').value=o.date||todayIso();
   document.getElementById('cakeNote').value=o.note||'';
