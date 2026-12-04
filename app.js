@@ -7,13 +7,21 @@ function titleItem(v){return String(v||'').toLowerCase().replace(/\b\w/g,c=>c.to
 function uid(){return 'ph_'+crypto.randomUUID()}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {device_id:uid(),last_sync:'Never',business:{name:'Sugar Canvas AU',abn:'',address:'',email:'',phone:'',payid:'',facebook_url:'https://www.facebook.com/sugarcanvas.au',instagram_url:'https://www.instagram.com/sugarcanvas.au',gst_registered:false},recipes:[],ingredients:[],suppliers:[],purchases:[],packaging:[],customers:[],orders:[],donut_menu:{bomboloni:{4:22,6:30,8:38,10:46},ring_glazed:{4:16,6:20,8:27},ring_cinnamon:{4:17,6:21,8:27},ring_assorted:{4:19,6:26,8:34,10:42},premium_assorted:{6:37,8:48,12:70},premium_single:{mango_passion:6.5,coffee_caramel:6.5,strawberry:6,blueberry:6}},changes:{customers:{},orders:{},purchases:{}},seasonal_menus:[],seasonalDirty:false,cakeDraft:{addons:[],customAddons:[]},donutDraft:{customItems:[],mixedPieces:[],boxes:[]},premium_donut_menu:{},donut_world:{},brownieDraft:{customItems:[]},orderCart:{active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0},lan:{server:'',token:'',device_id:'',device_name:''}}}
-const APP_VERSION='74.0.0';
+const APP_VERSION='75.0.0';
 let S=load();migratePhoneOrderReferences();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];
 if(S.orderCart.active&&S.orderCart.items.length===0){
   S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};
 }if(!Number(S.cakeDraft.profitPct)||Number(S.cakeDraft.profitPct)<80)S.cakeDraft.profitPct=80;if(!('editingOrderId' in S))S.editingOrderId='';if(!('selectedOrderId' in S))S.selectedOrderId='';if(!('selectedRecipeId' in S))S.selectedRecipeId='';
 function save(){localStorage.setItem(KEY,JSON.stringify(S));renderAll()}
-function normaliseLanServer(v){let s=String(v||'').trim().replace(/\/$/,'');if(!s)return '';if(!/^https?:\/\//i.test(s))s='https://'+s;return /^https:\/\//i.test(s)?s:''}
+function normaliseLanServer(v){
+  let s=String(v||'').trim().replace(/\/$/,'');
+  const m=s.match(/^(?:(https?):\/\/)?(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?::(\d{1,5}))?$/i);
+  if(!m)return '';
+  const parts=m.slice(2,6).map(Number),[x,y]=parts;
+  if(parts.some(n=>n>255)||!(x===10||(x===172&&y>=16&&y<=31)||(x===192&&y===168)))return '';
+  if(m[6]&&!(Number(m[6])>0&&Number(m[6])<=65535))return '';
+  return (m[1]||'http').toLowerCase()+'://'+parts.join('.')+(m[6]?':'+Number(m[6]):'');
+}
 function b64urlJson(obj){const bytes=new TextEncoder().encode(JSON.stringify(obj));let bin='';bytes.forEach(b=>bin+=String.fromCharCode(b));return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function decodeB64urlJson(s){s=String(s||'').replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const bin=atob(s);const bytes=new Uint8Array([...bin].map(c=>c.charCodeAt(0)));return JSON.parse(new TextDecoder().decode(bytes))}
 async function hmacHex(secret,msg){const enc=new TextEncoder();const key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);const sig=await crypto.subtle.sign('HMAC',key,enc.encode(msg));return [...new Uint8Array(sig)].map(b=>b.toString(16).padStart(2,'0')).join('')}
@@ -2746,13 +2754,13 @@ document.getElementById('importLaptop').addEventListener('change',async e=>{
 
 const secureSetupHelp=document.createElement('p');
 secureSetupHelp.className='small muted';
-secureSetupHelp.textContent='Secure setup: on laptop V406, open Sugar Canvas Settings → Secure Wi-Fi Setup. Export only the public CA certificate, verify its fingerprint and install it in Android security settings. Open the HTTPS laptop address in your browser first. Never continue through certificate warnings. Then enter the HTTPS address and fresh five-minute pairing code here.';
+secureSetupHelp.textContent='Use trusted private Wi-Fi only. Laptop V407 does not require a certificate. Enter the HTTP address shown on the laptop. HTTP is unencrypted; avoid public networks and never forward the sync port.';
 document.getElementById('pairPhone').insertAdjacentElement('beforebegin',secureSetupHelp);
 document.getElementById('pairPhone').onclick=()=>{
   const server=normaliseLanServer(document.getElementById('lanServer').value);
   const code=String(document.getElementById('lanCode').value||'').trim();
   const name=String(document.getElementById('lanDeviceName').value||'Sugar Canvas Phone').trim();
-  if(!server){alert('Enter the trusted HTTPS laptop address shown in Secure Wi-Fi Setup. HTTP is disabled.');return}
+  if(!server){alert('Enter the private Wi-Fi laptop address shown in Sugar Canvas Settings.');return}
   if(!/^\d{6}$/.test(code)){alert('Enter the 6-digit pairing code shown on the laptop.');return}
   S.lan=S.lan||{};
   S.lan.server=server;
@@ -2791,7 +2799,7 @@ retryOrdersButton.onclick=()=>{
 document.getElementById('syncNow').onclick=async()=>{
   try{
     if(!(S.lan&&S.lan.token&&S.lan.server)){alert('Pair this phone first.');return}
-    if(!/^https:\/\//i.test(S.lan.server)){alert('Insecure HTTP sync disabled. Pair with the trusted HTTPS laptop address.');return}
+    if(!normaliseLanServer(S.lan.server)){alert('Enter the private Wi-Fi laptop address in Sync settings.');return}
     const payload={schema:'sugar_canvas_phone_changes',version:12,reference_range:S.referenceRange?{start:S.referenceRange.start,end:S.referenceRange.end}:undefined,reference_range_exhausted:!!S.referenceRange&&S.referenceRange.next>S.referenceRange.end,generated_at:nowIso(),device_id:S.device_id,customers:Object.values(S.changes.customers),orders:Object.values(S.changes.orders),purchases:Object.values(S.changes.purchases),seasonal_menus:S.seasonalDirty?S.seasonal_menus:undefined};
     const enc=b64urlJson(payload);
     if(enc.length>8000000){alert('Sync data is too large. Export Changes to Laptop instead. Your pending orders remain saved.');return}
