@@ -1372,6 +1372,24 @@ function openOrderDetail(id){
     String(o.payment_state||'').toLowerCase()==='paid in full'
   ) && Math.max(0,Number(o.price||0)-Number(o.deposit||0))<=0.01;
   box.innerHTML=html;
+  if(remaining>0.005&&!['quotation','cancelled','draft',''].includes(String(o.workflow_status||o.status||'').toLowerCase())){
+    const payBtn=document.createElement('button');payBtn.textContent='Add Payment';box.appendChild(payBtn);
+    payBtn.onclick=()=>{
+      const raw=prompt('Payment received (remaining '+money(remaining)+')',remaining.toFixed(2));
+      if(raw===null)return;const amount=Math.round(Number(raw)*100)/100;
+      if(!Number.isFinite(amount)||amount<=0||amount>remaining+0.005){alert('Enter a valid payment up to the outstanding balance.');return;}
+      const method=prompt('Payment method','PayID');if(method===null)return;
+      try{backupOrders('before payment');}catch(e){alert('Recovery backup failed. Payment not applied.');return;}
+      o.payments=Array.isArray(o.payments)?o.payments:[];
+      o.payments.push({id:uid(),date:todayIso(),amount,method,note:'Customer payment',source:'phone_order_payment'});
+      o.deposit=Math.round((Number(o.deposit||0)+amount)*100)/100;
+      const left=Math.max(0,Number(o.price||0)-o.deposit);
+      o.payment_state=left<=0.005?'Paid in Full':'Partially Paid';
+      o.payment_status=left<=0.005?'Paid in Full':money(left)+' Remaining';
+      if(left<=0.005)o.full_payment_date=todayIso();
+      markOrder(o);save();openOrderDetail(orderKey(o));
+    };
+  }
   const receiptBtn=document.getElementById('orderReceiptBtn');
   if(receiptBtn){
     const eligible=!['quotation','cancelled','draft',''].includes(String(o.workflow_status||o.status||'').toLowerCase());
@@ -1670,11 +1688,11 @@ async function buildPosReceiptCanvas(o){
 
   y+=28;
   x.fillStyle='#159a68';canvasRoundedRect(x,150,y,width-300,70,18);x.fill();
-  x.fillStyle='white';x.textAlign='center';x.font='bold 27px Arial';x.fillText('PAID IN FULL',width/2,y+46);y+=110;
+  x.fillStyle='white';x.textAlign='center';x.font='bold 27px Arial';x.fillText(balance>0.01?'BALANCE DUE':'PAID IN FULL',width/2,y+46);y+=110;
 
   x.fillStyle='#6f5963';x.font='16px Arial';x.textAlign='center';
-  x.fillText('Receipt for goods/services supplied by Sugar Canvas AU',width/2,y);y+=24;
-  x.fillText('Please keep this receipt for your records.',width/2,y);y+=28;
+  x.fillText('Invoice from Sugar Canvas AU',width/2,y);y+=24;
+  x.fillText('Please keep this invoice for your records.',width/2,y);y+=28;
   const fb='https://www.facebook.com/sugarcanvas.au', ig=b.instagram_url||'https://www.instagram.com/sugarcanvas.au';
   x.font='15px Arial';x.fillText('Facebook: '+fb.replace(/^https?:\/\/(www\.)?/,'').slice(0,54),width/2,y);y+=22;
   x.fillText('Instagram: '+ig.replace(/^https?:\/\/(www\.)?/,'').slice(0,54),width/2,y);y+=30;
@@ -1707,13 +1725,13 @@ async function buildPosReceiptCanvas(o){
 async function posReceiptFile(o){
   const canvas=await buildPosReceiptCanvas(o);
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png',1));
-  return {canvas,blob,file:new File([blob],`Sugar_Canvas_Receipt_${receiptRef(o).replace(/[^A-Za-z0-9_-]/g,'_')}.png`,{type:'image/png'})};
+  return {canvas,blob,file:new File([blob],`Sugar_Canvas_Invoice_${receiptRef(o).replace(/[^A-Za-z0-9_-]/g,'_')}.png`,{type:'image/png'})};
 }
 async function sharePosReceipt(o){
   try{
     const {file}=await posReceiptFile(o);
     const cust=customerForOrder(o);
-    const data={title:'Sugar Canvas Receipt '+receiptRef(o),text:`Sugar Canvas paid receipt for ${cust.business_name||cust.name||o.customer||'customer'}${cust.abn?' — ABN '+cust.abn:''}${cust.email?' — '+cust.email:''}.\nFacebook: https://www.facebook.com/sugarcanvas.au\nInstagram: ${S.business?.instagram_url||'https://www.instagram.com/sugarcanvas.au'}`,files:[file]};
+    const data={title:'Sugar Canvas Invoice '+receiptRef(o),text:`Sugar Canvas invoice for ${cust.business_name||cust.name||o.customer||'customer'}${cust.abn?' — ABN '+cust.abn:''}${cust.email?' — '+cust.email:''}.\nFacebook: https://www.facebook.com/sugarcanvas.au\nInstagram: ${S.business?.instagram_url||'https://www.instagram.com/sugarcanvas.au'}`,files:[file]};
     if(navigator.share && (!navigator.canShare || navigator.canShare({files:[file]}))){
       await navigator.share(data);return;
     }
@@ -1956,7 +1974,8 @@ function completeSelectedOrder(){
   o.payment_status='Paid in Full';
   o.full_payment_date=o.full_payment_date||todayIso();
 
-  if(!confirm('Full amount received: '+money(total)+'\n\nMark this order as Completed?'))return;
+  markOrder(o);save();
+  if(!confirm('Full amount received: '+money(total)+'\n\nMark this order as Completed?')){openOrderDetail(orderKey(o));return;}
 
   o.workflow_status='Completed';
   o.status='Completed';
@@ -1978,7 +1997,7 @@ function completeSelectedOrder(){
   save();
   openOrderDetail(S.selectedOrderId);
   if(o.receipt_requested){
-    setTimeout(()=>openPosReceipt(o),120);
+    if(o.invoice_no)setTimeout(()=>openPosReceipt(o),120);else{o.invoice_requested=true;markOrder(o);save();alert('Sync to receive the official invoice number.');}
   }else{
     alert('Order completed and saved.\n\nNo receipt generated now. You can open this completed order later and tap Generate Receipt at any time.\n\nTap Sync Now to update the laptop.');
   }
