@@ -7,7 +7,7 @@ function titleItem(v){return String(v||'').toLowerCase().replace(/\b\w/g,c=>c.to
 function uid(){return 'ph_'+crypto.randomUUID()}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {device_id:uid(),last_sync:'Never',business:{name:'Sugar Canvas AU',abn:'',address:'',email:'',phone:'',payid:'',facebook_url:'https://www.facebook.com/sugarcanvas.au',instagram_url:'https://www.instagram.com/sugarcanvas.au',gst_registered:false},recipes:[],ingredients:[],suppliers:[],purchases:[],packaging:[],customers:[],orders:[],donut_menu:{bomboloni:{4:22,6:30,8:38,10:46},ring_glazed:{4:16,6:20,8:27},ring_cinnamon:{4:17,6:21,8:27},ring_assorted:{4:19,6:26,8:34,10:42},premium_assorted:{6:37,8:48,12:70},premium_single:{mango_passion:6.5,coffee_caramel:6.5,strawberry:6,blueberry:6}},changes:{customers:{},orders:{},purchases:{}},seasonal_menus:[],seasonalDirty:false,cakeDraft:{addons:[],customAddons:[]},donutDraft:{customItems:[],mixedPieces:[],boxes:[]},premium_donut_menu:{},donut_world:{},brownieDraft:{customItems:[]},orderCart:{active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0},lan:{server:'',token:'',device_id:'',device_name:''}}}
-const APP_VERSION='81.0.0';
+const APP_VERSION='82.0.0';
 let S=load();migratePhoneOrderReferences();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];
 if(S.orderCart.active&&S.orderCart.items.length===0){
   S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};
@@ -33,7 +33,23 @@ function applyLaptopSnapshot(p,clearChanges=true){if(p?.reference_range){const r
   S.orderReviewCopies=(p.orders||[]).filter(o=>changedOrders.has(orderKey(o)));
 
   for(const o of S.orders||[]){const id=orderKey(o);if(!id||byOid.has(id))unidentified.push(o);else byOid.set(id,o);}
-  for(const o of p.orders||[]){const id=orderKey(o);if(!id)continue;const old=byOid.get(id);if(changedOrders.has(id))continue;if(old&&Number(old.sync_revision||0)>Number(o.sync_revision||0))continue;byOid.set(id,o);}
+  for(const o of p.orders||[]){
+    const id=orderKey(o);if(!id)continue;
+    const old=byOid.get(id);
+    if(changedOrders.has(id))continue;
+    if(old&&Number(old.sync_revision||0)>Number(o.sync_revision||0))continue;
+    byOid.set(id,o);
+    // Exact database identity, never customer/reference similarity alone.
+    const remoteDbId=String(o.id||'');
+    if(remoteDbId){
+      for(const [lid,local] of byOid){
+        if(lid===id||changedOrders.has(lid)||local.local_reconciled_archive)continue;
+        if(String(local.id||'')===remoteDbId||lid===remoteDbId){
+          byOid.set(lid,{...local,local_reconciled_archive:true});
+        }
+      }
+    }
+  }
   for(const [id,o] of Object.entries(S.changes.orders||{})){if(!o._deleted&&!byOid.has(id))byOid.set(id,{...o});}
   S.orders=[...byOid.values(),...unidentified];
   if(clearChanges){S.changes.customers={};S.changes.purchases={};S.seasonalDirty=false;}migratePhoneOrderReferences();ensurePhoneCustomerIds();S.last_sync=new Date().toLocaleString();prune();}
@@ -64,7 +80,7 @@ function verifiedOrderAcks(data,pending){
   const receipts=data?.result?.ack_order_changes||{},rows=new Map((data?.snapshot?.orders||[]).map(o=>[orderKey(o),o]));
   const accepted=new Set();
   for(const [id,o] of Object.entries(pending)){
-    const remote=rows.get(id);
+    const remote=rows.get(String(data?.result?.ack_order_targets?.[id]||id));
     if(!o._deleted&&o.sync_change_id&&receipts[id]===o.sync_change_id&&remote&&Number.isInteger(remote.sync_revision)&&remote.sync_revision>0)accepted.add(id);
   }
   return accepted;
@@ -85,6 +101,12 @@ function handleLanReturn(){
       const pending=S.changes.orders||{},ack=verifiedOrderAcks(data,pending),remaining={};
       for(const [id,o] of Object.entries(pending))if(!ack.has(id))remaining[id]=o;
       S.changes.orders=remaining;
+      // A verified receipt can point to the laptop's canonical identity.
+      // Archive the superseded local identity only after exact change acknowledgement.
+      for(const id of ack){
+        const target=String(data.result?.ack_order_targets?.[id]||id);
+        if(target!==id){S.orders=(S.orders||[]).map(o=>orderKey(o)===id?{...o,local_reconciled_archive:true}:o);}
+      }
       applyLaptopSnapshot(data.snapshot,false);
       S.orderSyncConflicts=data.result?.reference_conflicts||[];
       S.changes.customers={};S.changes.purchases={};S.seasonalDirty=false;
@@ -116,7 +138,7 @@ function markOrder(o){
   S.changes.orders[id]=JSON.parse(JSON.stringify(o));
 }
 function markPurchase(p){S.changes.purchases[p.phone_sync_id]=p}
-function orderKey(o){const id=String(o?.phone_sync_id||o?.id||'');return /^(?:REF|ORD|INV)-/i.test(id)?'':id}
+function orderKey(o){return [o?.phone_sync_id,o?.id].map(x=>String(x||'').trim()).find(x=>x&&!/^(?:REF|ORD|QUO|INV|DRAFT)-/i.test(x))||''}
 function findOrder(id){return S.orders.find(o=>orderKey(o)===String(id||''))}
 function nextSequentialRef(field,prefix,start=1001){
   if(field==='order_no')return nextOrderReference();
@@ -2419,7 +2441,10 @@ document.getElementById('deletePurchaseBtn').onclick=()=>{
 
 function renderHome(){const active=S.orders.filter(o=>!['completed','cancelled','finalised'].includes(String(o.workflow_status||o.status||'').toLowerCase())).length,quotes=S.orders.filter(o=>String(o.status||'').toLowerCase()==='quotation').length,changes=Object.keys(S.changes.orders).length+Object.keys(S.changes.customers).length+Object.keys(S.changes.purchases||{}).length;document.getElementById('homeSummary').innerHTML=`<div class="list-item"><span>Active orders</span><b>${active}</b></div><div class="list-item"><span>Quotes</span><b>${quotes}</b></div><div class="list-item"><span>Recipes</span><b>${S.recipes.length}</b></div><div class="list-item"><span>Changes waiting for laptop</span><b>${changes}</b></div>`}
 function renderSync(){const changes=Object.keys(S.changes.orders).length+Object.keys(S.changes.customers).length+Object.keys(S.changes.purchases||{}).length;const paired=!!(S.lan&&S.lan.token&&S.lan.server);document.getElementById('wifiNotPaired').hidden=paired;document.getElementById('wifiPaired').hidden=!paired;if(paired){document.getElementById('pairedLaptop').textContent='Paired laptop: '+S.lan.server;document.getElementById('pairedServer').value=S.lan.server}else{document.getElementById('lanServer').value=S.lan?.server||'';document.getElementById('lanDeviceName').value=S.lan?.device_name||''}
-  document.getElementById('syncStatus').innerHTML=`<p><b>Last successful sync:</b> ${S.last_sync}</p><p><b>Business ABN synced:</b> ${S.business?.abn||'Not received from laptop yet'}</p><p><b>Changes waiting for laptop:</b> ${changes}</p><p><b>Phone history:</b> last 30 days + active/future orders</p><p><b>Connection:</b> ${paired?'Paired — no code needed':'Not paired yet'}</p>`;const waiting=Object.values(S.changes.orders||{});const status=document.getElementById('syncStatus');if(waiting.length){const p=document.createElement('p');p.textContent='Orders waiting: '+waiting.map(o=>[o.order_reference||o.order_no||o.phone_sync_id,o.customer||'',o.workflow_status||o.status||''].join(' — ')).join('; ');status.appendChild(p);}document.getElementById('syncBadge').textContent=changes?`${changes} waiting`:(paired?'Paired':'Offline ready')}
+  document.getElementById('syncStatus').innerHTML=`<p><b>Last successful sync:</b> ${S.last_sync}</p><p><b>Business ABN synced:</b> ${S.business?.abn||'Not received from laptop yet'}</p><p><b>Changes waiting for laptop:</b> ${changes}</p><p><b>Phone history:</b> last 30 days + active/future orders</p><p><b>Connection:</b> ${paired?'Paired — no code needed':'Not paired yet'}</p>`;const waiting=Object.values(S.changes.orders||{});const status=document.getElementById('syncStatus');if(waiting.length){const p=document.createElement('p');p.textContent='Orders waiting: '+waiting.map(o=>[o.order_reference||o.order_no||o.phone_sync_id,o.customer||'',o.workflow_status||o.status||''].join(' — ')).join('; ');status.appendChild(p);}const unresolved=(S.orderSyncConflicts||[]).length;
+  const advancedReview=document.getElementById('syncConflictNotice');
+  if(advancedReview){advancedReview.hidden=!unresolved;advancedReview.textContent=unresolved+' order change(s) need attention. Both copies are saved. Open Advanced settings only if needed.';}
+  document.getElementById('syncBadge').textContent=changes?`${changes} waiting`:(paired?'Paired':'Offline ready')}
 
 const SEASONAL_SIZES={
   'Cupcakes':['4 pcs','6 pcs','12 pcs'],
@@ -2905,6 +2930,14 @@ retryOrdersButton.onclick=()=>{
   const o=matches[0];if(!confirm('Resend '+ref+' for '+(o.customer||'customer')+' to laptop?'))return;
   markOrder(o);save();alert('Order queued. Press Sync Now.');
 };
+const syncAdvanced=document.createElement('details');syncAdvanced.className='card';
+const syncAdvancedTitle=document.createElement('summary');syncAdvancedTitle.textContent='Advanced settings';syncAdvanced.appendChild(syncAdvancedTitle);
+const syncPaired=document.getElementById('wifiPaired'),syncMain=document.getElementById('syncNow');
+syncPaired.appendChild(syncMain);
+const conflictNotice=document.createElement('p');conflictNotice.id='syncConflictNotice';conflictNotice.className='small muted';conflictNotice.hidden=true;syncPaired.appendChild(conflictNotice);
+syncPaired.appendChild(syncAdvanced);
+const addr=document.getElementById('pairedServer');
+for(const el of [document.getElementById('pairedLaptop'),addr.closest('label'),document.getElementById('saveLanAddress'),retryOrdersButton,recoveryBtn,reviewOrderBtn,document.getElementById('forgetLaptop')])if(el)syncAdvanced.appendChild(el);
 document.getElementById('syncNow').onclick=async()=>{
   try{
     if(!(S.lan&&S.lan.token&&S.lan.server)){alert('Pair this phone first.');return}
