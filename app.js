@@ -7,7 +7,7 @@ function titleItem(v){return String(v||'').toLowerCase().replace(/\b\w/g,c=>c.to
 function uid(){return 'ph_'+crypto.randomUUID()}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {device_id:uid(),last_sync:'Never',business:{name:'Sugar Canvas AU',abn:'',address:'',email:'',phone:'',payid:'',facebook_url:'https://www.facebook.com/sugarcanvas.au',instagram_url:'https://www.instagram.com/sugarcanvas.au',gst_registered:false},recipes:[],ingredients:[],suppliers:[],purchases:[],packaging:[],customers:[],orders:[],donut_menu:{bomboloni:{4:22,6:30,8:38,10:46},ring_glazed:{4:16,6:20,8:27},ring_cinnamon:{4:17,6:21,8:27},ring_assorted:{4:19,6:26,8:34,10:42},premium_assorted:{6:37,8:48,12:70},premium_single:{mango_passion:6.5,coffee_caramel:6.5,strawberry:6,blueberry:6}},changes:{customers:{},orders:{},purchases:{}},seasonal_menus:[],seasonalDirty:false,cakeDraft:{addons:[],customAddons:[]},donutDraft:{customItems:[],mixedPieces:[],boxes:[]},premium_donut_menu:{},donut_world:{},brownieDraft:{customItems:[]},orderCart:{active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0},lan:{server:'',token:'',device_id:'',device_name:''}}}
-const APP_VERSION='78.0.0';
+const APP_VERSION='79.0.0';
 let S=load();migratePhoneOrderReferences();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];
 if(S.orderCart.active&&S.orderCart.items.length===0){
   S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};
@@ -29,6 +29,9 @@ function applyLaptopSnapshot(p,clearChanges=true){if(p?.reference_range){const r
   const changedCustomers=new Set(Object.keys(S.changes.customers||{}));const changedOrders=new Set(Object.keys(S.changes.orders||{}));
   const byCid=new Map(S.customers.map(c=>[c.phone_sync_id||c.id,c]));(p.customers||[]).forEach(c=>{const id=c.phone_sync_id||c.id;if(clearChanges||!changedCustomers.has(id))byCid.set(id,c)});S.customers=[...byCid.values()];
   const byOid=new Map(),unidentified=[];
+  S.latestLaptopOrderIds=(p.orders||[]).map(orderKey).filter(Boolean);
+  S.orderReviewCopies=(p.orders||[]).filter(o=>changedOrders.has(orderKey(o)));
+
   for(const o of S.orders||[]){const id=orderKey(o);if(!id||byOid.has(id))unidentified.push(o);else byOid.set(id,o);}
   for(const o of p.orders||[]){const id=orderKey(o);if(!id)continue;const old=byOid.get(id);if(changedOrders.has(id))continue;if(old&&Number(old.sync_revision||0)>Number(o.sync_revision||0))continue;byOid.set(id,o);}
   for(const [id,o] of Object.entries(S.changes.orders||{})){if(!o._deleted&&!byOid.has(id))byOid.set(id,{...o});}
@@ -1329,15 +1332,40 @@ function openCombineQuotes(){
   };
 }
 document.getElementById('combineQuotesBtn').onclick=openCombineQuotes;
+function orderSortValue(o,field){
+  if(field==='Created')return String(o.created||o.sync_created_at||'');
+  if(field==='Delivery')return String(o.date||o.delivery_date||'');
+  if(field==='Reference')return String(o.order_reference||o.order_no||'');
+  if(field==='Customer')return String(o.customer||'');
+  if(field==='Product')return String(o.item||'');
+  if(field==='Status')return String(o.workflow_status||o.status||'');
+  if(field==='Invoice')return String(o.invoice_no||'');
+  return Number(o.price||0);
+}
+function compareOrders(a,b,field,direction){
+  const x=orderSortValue(a,field),y=orderSortValue(b,field);
+  const cmp=typeof x==='number'?x-y:x.localeCompare(y,undefined,{numeric:true,sensitivity:'base'});
+  return direction*(cmp||String(a.order_reference||a.order_no||'').localeCompare(String(b.order_reference||b.order_no||''),undefined,{numeric:true}));
+}
+const orderSortControls=document.createElement('div');
+orderSortControls.className='action-row';
+orderSortControls.innerHTML='<label>Sort by<select id="orderSortField">'+['Created','Delivery','Reference','Customer','Product','Status','Total','Invoice'].map(x=>'<option>'+x+'</option>').join('')+'</select></label><label>Direction<select id="orderSortDirection"><option value="-1">Descending</option><option value="1">Ascending</option></select></label><label><input type="checkbox" id="orderShowHistory"> Show older completed orders</label>';
+document.getElementById('orderFilter').insertAdjacentElement('afterend',orderSortControls);
+document.getElementById('orderSortField').value=S.orderSortField||'Created';
+document.getElementById('orderSortDirection').value=String(S.orderSortDirection||-1);
+document.getElementById('orderShowHistory').checked=!!S.orderShowHistory;
+for(const id of ['orderSortField','orderSortDirection','orderShowHistory'])document.getElementById(id).onchange=()=>{S.orderSortField=document.getElementById('orderSortField').value;S.orderSortDirection=Number(document.getElementById('orderSortDirection').value);S.orderShowHistory=document.getElementById('orderShowHistory').checked;localStorage.setItem(KEY,JSON.stringify(S));renderOrders();};
 function renderOrders(){
   const list=document.getElementById('ordersList');
   const q=(document.getElementById('orderSearch').value||'').toLowerCase();
   const f=document.getElementById('orderFilter').value;
   list.innerHTML='';
-  let rows=[...S.orders].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+  let rows=[...S.orders].sort((a,b)=>compareOrders(a,b,S.orderSortField||'Created',S.orderSortDirection||-1));
   rows=rows.filter(o=>{
     const st=String(o.workflow_status||o.status||'').toLowerCase();
     const active=!['completed','cancelled','finalised'].includes(st);
+    if(o.local_reconciled_archive)return false;
+    if(!active&&!S.orderShowHistory&&f!=='completed'&&!S.changes.orders[orderKey(o)]){const latest=[o.created,o.date,o.sync_modified_at].map(v=>Date.parse(v||'')).filter(Number.isFinite);if(latest.length&&Math.max(...latest)<Date.now()-30*86400000)return false;}
     if(f==='active'&&!active)return false;
     if(f==='quotation'&&st!=='quotation')return false;
     if(f==='completed'&&!['completed','finalised'].includes(st))return false;
@@ -1347,7 +1375,7 @@ function renderOrders(){
   rows.forEach(o=>{
     const d=document.createElement('div');d.className='list-item clickable';
     const delivery=o.delivery_needed?` • Delivery ${money(o.delivery_charge)}`:' • Pickup';
-    d.innerHTML=`<div class="list-top"><b>${o.customer||'Customer'}</b><span class="status">${o.workflow_status||o.status||''}</span></div><div>${titleItem(o.item||'Order')}</div><div class="small">${o.date||''} • ${o.order_no||'Phone order'}${delivery}</div><div class="list-top"><span class="small">${o.note||''}</span><span class="money">${money(o.price)}</span></div>`;
+    d.innerHTML=`<div class="list-top"><b>${o.customer||'Customer'}</b><span class="status">${o.workflow_status||o.status||''}</span></div><div>${titleItem(o.item||'Order')}</div><div class="small">${o.date||''} • ${o.order_reference||o.order_no||'Phone order'}${delivery}</div><div class="list-top"><span class="small">${o.note||''}</span><span class="money">${money(o.price)}</span></div>`;
     d.onclick=()=>openOrderDetail(orderKey(o));
     list.appendChild(d);
   });
@@ -2424,7 +2452,7 @@ document.getElementById('deletePurchaseBtn').onclick=()=>{
 
 function renderHome(){const active=S.orders.filter(o=>!['completed','cancelled','finalised'].includes(String(o.workflow_status||o.status||'').toLowerCase())).length,quotes=S.orders.filter(o=>String(o.status||'').toLowerCase()==='quotation').length,changes=Object.keys(S.changes.orders).length+Object.keys(S.changes.customers).length+Object.keys(S.changes.purchases||{}).length;document.getElementById('homeSummary').innerHTML=`<div class="list-item"><span>Active orders</span><b>${active}</b></div><div class="list-item"><span>Quotes</span><b>${quotes}</b></div><div class="list-item"><span>Recipes</span><b>${S.recipes.length}</b></div><div class="list-item"><span>Changes waiting for laptop</span><b>${changes}</b></div>`}
 function renderSync(){const changes=Object.keys(S.changes.orders).length+Object.keys(S.changes.customers).length+Object.keys(S.changes.purchases||{}).length;const paired=!!(S.lan&&S.lan.token&&S.lan.server);document.getElementById('wifiNotPaired').hidden=paired;document.getElementById('wifiPaired').hidden=!paired;if(paired){document.getElementById('pairedLaptop').textContent='Paired laptop: '+S.lan.server;document.getElementById('pairedServer').value=S.lan.server}else{document.getElementById('lanServer').value=S.lan?.server||'';document.getElementById('lanDeviceName').value=S.lan?.device_name||''}
-  document.getElementById('syncStatus').innerHTML=`<p><b>Last successful sync:</b> ${S.last_sync}</p><p><b>Business ABN synced:</b> ${S.business?.abn||'Not received from laptop yet'}</p><p><b>Changes waiting for laptop:</b> ${changes}</p><p><b>Phone history:</b> last 30 days + active/future orders</p><p><b>Connection:</b> ${paired?'Paired — no code needed':'Not paired yet'}</p>`;document.getElementById('syncBadge').textContent=changes?`${changes} waiting`:(paired?'Paired':'Offline ready')}
+  document.getElementById('syncStatus').innerHTML=`<p><b>Last successful sync:</b> ${S.last_sync}</p><p><b>Business ABN synced:</b> ${S.business?.abn||'Not received from laptop yet'}</p><p><b>Changes waiting for laptop:</b> ${changes}</p><p><b>Phone history:</b> last 30 days + active/future orders</p><p><b>Connection:</b> ${paired?'Paired — no code needed':'Not paired yet'}</p>`;const waiting=Object.values(S.changes.orders||{});const status=document.getElementById('syncStatus');if(waiting.length){const p=document.createElement('p');p.textContent='Orders waiting: '+waiting.map(o=>[o.order_reference||o.order_no||o.phone_sync_id,o.customer||'',o.workflow_status||o.status||''].join(' — ')).join('; ');status.appendChild(p);}document.getElementById('syncBadge').textContent=changes?`${changes} waiting`:(paired?'Paired':'Offline ready')}
 
 const SEASONAL_SIZES={
   'Cupcakes':['4 pcs','6 pcs','12 pcs'],
@@ -2846,6 +2874,55 @@ const retryOrdersButton=document.createElement('button');
 retryOrdersButton.textContent='Resend Missing Order';
 retryOrdersButton.className='secondary';
 document.getElementById('syncNow').insertAdjacentElement('afterend',retryOrdersButton);
+const reviewOrderBtn=document.createElement('button');reviewOrderBtn.className='secondary';reviewOrderBtn.textContent='Review order differences';
+retryOrdersButton.insertAdjacentElement('afterend',reviewOrderBtn);
+reviewOrderBtn.onclick=()=>{
+  const localRows=(S.orders||[]).filter(o=>!o.local_reconciled_archive);
+  const remoteIds=new Set(S.latestLaptopOrderIds||[]);
+  const remoteRows=[...localRows.filter(o=>remoteIds.has(orderKey(o))&&!S.changes.orders[orderKey(o)]),...(S.orderReviewCopies||[])];
+  const normalize=x=>String(x||'').trim().toLowerCase();
+  const matches=(a,b)=>normalize(a.customer)===normalize(b.customer)&&normalize(a.item)===normalize(b.item)&&String(a.date||'')===String(b.date||'')&&Math.abs(Number(a.price||0)-Number(b.price||0))<0.005;
+  const pairs=[];
+  for(const local of localRows){
+    const lid=orderKey(local);if(!lid)continue;
+    for(const remote of remoteRows){
+      const rid=orderKey(remote);if(!rid)continue;
+      if(lid===rid&&!S.changes.orders[lid])continue;
+      if(lid!==rid&&(remoteIds.has(lid)||!matches(local,remote)))continue;
+      pairs.push({local,remote,lid,rid});
+    }
+  }
+  const dlg=seasonalModal('Review order differences','<p class="small">Compare phone and laptop copies. Nothing is automatically deleted. Choose the laptop version only if they are the same order.</p><div id="reviewPairs"></div><button id="reviewClose" class="secondary">Close</button>');
+  const box=dlg.card.querySelector('#reviewPairs');
+  const desc=o=>[o.customer,o.item,o.date,o.order_reference||o.order_no,o.workflow_status||o.status,money(o.price),'Paid '+money(o.deposit)].map(v=>String(v||'')).join(' | ');
+  if(!pairs.length)box.textContent='No matching differences in the latest laptop snapshot. Sync or export recovery data for further review.';
+  pairs.forEach(({local,remote,lid,rid})=>{
+    const row=document.createElement('div');row.className='card';
+    const text=document.createElement('p');text.style.whiteSpace='pre-wrap';text.textContent='PHONE: '+desc(local)+'\nLAPTOP: '+desc(remote);row.appendChild(text);
+    const use=document.createElement('button');use.textContent='Keep laptop version';row.appendChild(use);
+    use.onclick=()=>{
+      if(!confirm('Are these the same order? The phone copy will be archived in recovery, and the laptop version will be displayed. This does not change or delete any laptop order.'))return;
+      try{
+        backupOrders('before manual order reconciliation');
+        const previous=JSON.stringify(S);
+        try{
+          if(lid===rid){S.orders=S.orders.map(o=>orderKey(o)===lid?JSON.parse(JSON.stringify(remote)):o);}
+          else{S.orders=S.orders.map(o=>orderKey(o)===lid?{...o,local_reconciled_archive:true}:o);}
+          delete S.changes.orders[lid];
+          S.orderReviewCopies=(S.orderReviewCopies||[]).filter(o=>orderKey(o)!==lid);
+          localStorage.setItem(KEY,JSON.stringify(S));
+        }catch(e){S=JSON.parse(previous);throw e;}
+        dlg.wrap.remove();renderAll();alert('Laptop version retained; original phone copy saved for recovery.');
+      }catch(e){alert('Review not applied: '+e.message);}
+    };
+    if(lid!==rid&&S.changes.orders[lid]){
+      const distinct=document.createElement('button');distinct.className='secondary';distinct.textContent='These are separate orders';row.appendChild(distinct);
+      distinct.onclick=()=>{if(!confirm('Confirm that both orders are separate purchases?'))return;try{backupOrders('before confirming separate order');local.sync_confirm_distinct=true;markOrder(local);save();dlg.wrap.remove();alert('Separate order queued. Sync again.');}catch(e){alert(e.message);}};
+    }
+    box.appendChild(row);
+  });
+  dlg.card.querySelector('#reviewClose').onclick=()=>dlg.wrap.remove();
+};
 const recoveryBtn=document.createElement('button');recoveryBtn.className='secondary';recoveryBtn.textContent='Export Order Recovery';
 retryOrdersButton.insertAdjacentElement('afterend',recoveryBtn);
 recoveryBtn.onclick=()=>{
