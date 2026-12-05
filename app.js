@@ -7,7 +7,7 @@ function titleItem(v){return String(v||'').toLowerCase().replace(/\b\w/g,c=>c.to
 function uid(){return 'ph_'+crypto.randomUUID()}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {device_id:uid(),last_sync:'Never',business:{name:'Sugar Canvas AU',abn:'',address:'',email:'',phone:'',payid:'',facebook_url:'https://www.facebook.com/sugarcanvas.au',instagram_url:'https://www.instagram.com/sugarcanvas.au',gst_registered:false},recipes:[],ingredients:[],suppliers:[],purchases:[],packaging:[],customers:[],orders:[],donut_menu:{bomboloni:{4:22,6:30,8:38,10:46},ring_glazed:{4:16,6:20,8:27},ring_cinnamon:{4:17,6:21,8:27},ring_assorted:{4:19,6:26,8:34,10:42},premium_assorted:{6:37,8:48,12:70},premium_single:{mango_passion:6.5,coffee_caramel:6.5,strawberry:6,blueberry:6}},changes:{customers:{},orders:{},purchases:{}},seasonal_menus:[],seasonalDirty:false,cakeDraft:{addons:[],customAddons:[]},donutDraft:{customItems:[],mixedPieces:[],boxes:[]},premium_donut_menu:{},donut_world:{},brownieDraft:{customItems:[]},orderCart:{active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0},lan:{server:'',token:'',device_id:'',device_name:''}}}
-const APP_VERSION='79.0.0';
+const APP_VERSION='80.0.0';
 let S=load();migratePhoneOrderReferences();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];
 if(S.orderCart.active&&S.orderCart.items.length===0){
   S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};
@@ -157,45 +157,12 @@ function nextOrderReference(){
 }
 function ensureOrderNumber(o){
   if(!o)return '';
-  migratePhoneOrderReferences();
-  let n=String(o.order_reference||o.quote_no||o.order_no||'').trim().toUpperCase();
-  if(!/^REF-\d+$/i.test(n)){n=nextOrderReference();if(!/^REF-\d+$/.test(n))throw new Error('Sync securely to obtain an official order reference before sharing a quotation.');}
-  o.order_reference=n;
-  o.order_no=n;
-  return n;
+  const n=String(o.order_reference||o.quote_no||o.order_no||'').trim();
+  if(n&&!n.startsWith('DRAFT-'))return n;
+  throw new Error('Sync with laptop to obtain an official reference before issuing documents.');
 }
-function ensureInvoiceNumber(o){
-  if(!o)return '';
-  let n=String(o.invoice_no||'').trim().toUpperCase();
-  if(/^INV-\d{4}-\d{4}$/i.test(n))return n;
-  const status=String(o.workflow_status||o.status||'').trim().toLowerCase();
-  if(!['completed','finalised'].includes(status))return '';
-  if(!/^INV-\d{4}-\d{4}$/i.test(n)){
-    const year=todayIso().slice(0,4);
-    let max=0;
-    (S.orders||[]).forEach(x=>{
-      const v=String(x.invoice_no||'').trim().toUpperCase();
-      const m=v.match(new RegExp('^INV-'+year+'-(\\d{4})$'));
-      if(m)max=Math.max(max,Number(m[1]||0));
-    });
-    n='INV-'+year+'-'+String(max+1).padStart(4,'0');
-    o.invoice_no=n;
-    o.invoice_created_date=o.invoice_created_date||todayIso();
-    o.modified_at=nowIso();
-    markOrder(o);
-    localStorage.setItem(KEY,JSON.stringify(S));
-  }
-  return o.invoice_no;
-}
-function ensureQuotationNumber(o){
-  if(!o)return '';
-  const n=ensureOrderNumber(o);
-  o.order_reference=n;
-  o.quote_no=n;
-  o.quote_created_date=o.quote_created_date||todayIso();
-  o.modified_at=nowIso();markOrder(o);localStorage.setItem(KEY,JSON.stringify(S));
-  return n;
-}
+function ensureInvoiceNumber(o){return String(o?.invoice_no||'').trim();}
+function ensureQuotationNumber(o){return ensureOrderNumber(o);}
 
 function nextPhoneCustomerId(){
   let max=0;const used=new Set();
@@ -1407,9 +1374,11 @@ function openOrderDetail(id){
   box.innerHTML=html;
   const receiptBtn=document.getElementById('orderReceiptBtn');
   if(receiptBtn){
-    receiptBtn.hidden=!receiptReady;
-    receiptBtn.disabled=!receiptReady;
-    receiptBtn.onclick=receiptReady?(()=>openPosReceipt(o)):null;
+    const eligible=!['quotation','cancelled','draft',''].includes(String(o.workflow_status||o.status||'').toLowerCase());
+    receiptBtn.hidden=!eligible;
+    receiptBtn.disabled=!eligible;
+    receiptBtn.textContent=o.invoice_no?(remaining>0.01?'View Due Invoice':'View Final Invoice'):'Request Invoice';
+    receiptBtn.onclick=eligible?(()=>{if(o.invoice_no){openPosReceipt(o);return;}if(confirm('Request an invoice from the laptop? Sync to receive the official number.')){o.invoice_requested=true;markOrder(o);save();alert('Invoice request queued. Sync with laptop.');}}):null;
   }
   const quoteBtn=document.getElementById('orderQuoteBtn');
   if(quoteBtn){
@@ -1586,7 +1555,7 @@ function refreshInvoiceCustomerDetails(o){
   openInvoiceCustomerPicker(o);
 }
 function receiptRef(o){
-  return ensureInvoiceNumber(o)||('INV-'+todayIso().slice(0,4)+'-0001');
+  return ensureInvoiceNumber(o);
 }
 function latestPaymentMethods(o){
   const methods=[...new Set((o.payments||[]).map(p=>String(p.method||'').trim()).filter(Boolean))];
@@ -1618,7 +1587,7 @@ async function buildPosReceiptCanvas(o){
   const goodsTotal=Math.max(0,total-delivery);
   const qty=Math.max(1,Number(o.quantity||1));
   const receiptNo=receiptRef(o);
-  const orderNo=String(o.order_no||o.quote_no||o.phone_sync_id||o.id||'').trim();
+  const orderNo=String(o.order_reference||o.order_no||o.quote_no||'').trim();
   const issueDate=todayIso();
   const saleDate=o.completed_date||o.full_payment_date||o.date||issueDate;
 
@@ -1635,7 +1604,7 @@ async function buildPosReceiptCanvas(o){
   const contact=[b.email,b.phone].filter(Boolean).join('  •  ');
   if(contact){x.fillText(contact,width/2,y);y+=24}
   if(b.address){x.fillText(String(b.address).slice(0,70),width/2,y);y+=24}
-  x.font='bold 21px Arial';x.fillStyle='#38232d';x.fillText('RECEIPT',width/2,y+10);y+=48;
+  x.font='bold 21px Arial';x.fillStyle='#38232d';x.fillText(balance>0.01?'DUE INVOICE':'FINAL INVOICE',width/2,y+10);y+=48;
 
   x.strokeStyle='#cdb7c1';x.setLineDash([8,7]);x.beginPath();x.moveTo(45,y);x.lineTo(width-45,y);x.stroke();x.setLineDash([]);y+=34;
 
@@ -1906,6 +1875,7 @@ async function openQuotation(o){
 }
 
 async function openPosReceipt(o){
+  if(!o.invoice_no){alert('Sync with the laptop to receive the official invoice number first.');return;}
   const old=document.getElementById('posReceiptOverlay');if(old)old.remove();
   const wrap=document.createElement('div');wrap.id='posReceiptOverlay';
   wrap.style.cssText='position:fixed;inset:0;z-index:20000;background:rgba(25,15,20,.72);padding:14px;overflow:auto;display:flex;align-items:flex-start;justify-content:center';
@@ -2874,7 +2844,7 @@ const retryOrdersButton=document.createElement('button');
 retryOrdersButton.textContent='Resend Missing Order';
 retryOrdersButton.className='secondary';
 document.getElementById('syncNow').insertAdjacentElement('afterend',retryOrdersButton);
-const reviewOrderBtn=document.createElement('button');reviewOrderBtn.className='secondary';reviewOrderBtn.textContent='Review order differences';
+const reviewOrderBtn=document.createElement('button');reviewOrderBtn.className='secondary';reviewOrderBtn.textContent='Resolve existing sync conflicts';
 retryOrdersButton.insertAdjacentElement('afterend',reviewOrderBtn);
 reviewOrderBtn.onclick=()=>{
   const localRows=(S.orders||[]).filter(o=>!o.local_reconciled_archive);
