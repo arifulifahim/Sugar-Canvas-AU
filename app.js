@@ -7,7 +7,7 @@ function titleItem(v){return String(v||'').toLowerCase().replace(/\b\w/g,c=>c.to
 function uid(){return 'ph_'+crypto.randomUUID()}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {device_id:uid(),last_sync:'Never',business:{name:'Sugar Canvas AU',abn:'',address:'',email:'',phone:'',payid:'',facebook_url:'https://www.facebook.com/sugarcanvas.au',instagram_url:'https://www.instagram.com/sugarcanvas.au',gst_registered:false},recipes:[],ingredients:[],suppliers:[],purchases:[],packaging:[],customers:[],orders:[],donut_menu:{bomboloni:{4:22,6:30,8:38,10:46},ring_glazed:{4:16,6:20,8:27},ring_cinnamon:{4:17,6:21,8:27},ring_assorted:{4:19,6:26,8:34,10:42},premium_assorted:{6:37,8:48,12:70},premium_single:{mango_passion:6.5,coffee_caramel:6.5,strawberry:6,blueberry:6}},changes:{customers:{},orders:{},purchases:{}},seasonal_menus:[],seasonalDirty:false,cakeDraft:{addons:[],customAddons:[]},donutDraft:{customItems:[],mixedPieces:[],boxes:[]},premium_donut_menu:{},donut_world:{},brownieDraft:{customItems:[]},orderCart:{active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0},lan:{server:'',token:'',device_id:'',device_name:''}}}
-const APP_VERSION='83.0.0';
+const APP_VERSION='84.0.0';
 let S=load();migratePhoneOrderReferences();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];
 if(S.orderCart.active&&S.orderCart.items.length===0){
   S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};
@@ -45,7 +45,7 @@ function applyLaptopSnapshot(p,clearChanges=true){if(p?.reference_range){const r
     const id=orderKey(o);if(!id)continue;
     const old=byOid.get(id);
     if(changedOrders.has(id))continue;
-    if(old&&Number(old.sync_revision||0)>Number(o.sync_revision||0))continue;
+    if(old&&Number(old.sync_revision||0)>Number(o.sync_revision||0)&&p.retention_days!==null)continue;
     byOid.set(id,o);
     // Exact database identity, never customer/reference similarity alone.
     const remoteDbId=String(o.id||'');
@@ -59,7 +59,7 @@ function applyLaptopSnapshot(p,clearChanges=true){if(p?.reference_range){const r
     }
   }
   for(const [id,o] of Object.entries(S.changes.orders||{})){if(!o._deleted&&!byOid.has(id))byOid.set(id,{...o});}
-  S.orders=[...byOid.values(),...unidentified];
+  const deleted=new Set(p.deleted_order_ids||[]); S.orders=[...byOid.values(),...unidentified].filter(o=>changedOrders.has(orderKey(o))||(!deleted.has(orderKey(o))&&!deleted.has(String(o.id||''))));
   if(clearChanges){S.changes.customers={};S.changes.purchases={};S.seasonalDirty=false;}migratePhoneOrderReferences();ensurePhoneCustomerIds();S.last_sync=new Date().toLocaleString();prune();}
 function currentReturnUrl(){return location.origin+location.pathname}
 const ORDER_RECOVERY_PREFIX=KEY+':order-recovery:';
@@ -89,7 +89,7 @@ function verifiedOrderAcks(data,pending){
   const accepted=new Set();
   for(const [id,o] of Object.entries(pending)){
     const remote=rows.get(String(data?.result?.ack_order_targets?.[id]||id));
-    if(!o._deleted&&o.sync_change_id&&receipts[id]===o.sync_change_id&&remote&&Number.isInteger(remote.sync_revision)&&remote.sync_revision>0)accepted.add(id);
+    if(o.sync_change_id&&receipts[id]===o.sync_change_id&&(o._deleted?(data.snapshot.deleted_order_ids||[]).includes(id):remote&&Number.isInteger(remote.sync_revision)&&remote.sync_revision>0))accepted.add(id);
   }
   return accepted;
 }
@@ -1361,7 +1361,7 @@ function renderOrders(){
   rows=rows.filter(o=>{
     const st=String(o.workflow_status||o.status||'').toLowerCase();
     const active=!['completed','cancelled','finalised'].includes(st);
-    if(o.local_reconciled_archive)return false;
+    if(o.local_reconciled_archive||o._deleted)return false;
     if(!active&&!S.orderShowHistory&&f!=='completed'&&!S.changes.orders[orderKey(o)]){const latest=[o.created,o.date,o.sync_modified_at].map(v=>Date.parse(v||'')).filter(Number.isFinite);if(latest.length&&Math.max(...latest)<Date.now()-30*86400000)return false;}
     if(f==='active'&&!active)return false;
     if(f==='quotation'&&st!=='quotation')return false;
@@ -1993,22 +1993,13 @@ function completeSelectedOrder(){
   ensureInvoiceNumber(o);
   processPhoneReferralCompletion(o);
 
-  // The PDF itself is generated by the laptop. This flag remembers whether
-  // the customer asked for a receipt now; invoice/receipt can still be generated later.
-  o.receipt_requested=confirm(
-    'Order completed and paid in full.\n\nDoes the customer need a receipt now?\n\n'+
-    'You can still generate an Invoice or Receipt later from the laptop.'
-  );
-
+  o.receipt_requested=false;
+  o.invoice_requested=true;
   markOrder(o);
   S.selectedOrderId=orderKey(o);
   save();
   openOrderDetail(S.selectedOrderId);
-  if(o.receipt_requested){
-    if(o.invoice_no)setTimeout(()=>openPosReceipt(o),120);else{o.invoice_requested=true;markOrder(o);save();alert('Sync to receive the official invoice number.');}
-  }else{
-    alert('Order completed and saved.\n\nNo receipt generated now. You can open this completed order later and tap Generate Receipt at any time.\n\nTap Sync Now to update the laptop.');
-  }
+  alert('Order completed. Sync Now to automatically receive the official invoice number and generate the laptop PDF.');
 }
 function startEditOrder(id){
   const o=findOrder(id);if(!o)return;
@@ -2072,7 +2063,7 @@ function startEditOrder(id){
   document.getElementById('confirmCakeOrder').textContent='Update Order';
   renderAddonChoices();cakeCalc();go('cake');
 }
-function deleteSelectedOrder(){alert('Order deletion is temporarily restricted to the laptop. This protects both copies during sync.');}
+function deleteSelectedOrder(){const o=findOrder(S.selectedOrderId);if(!o)return;if(o.invoice_no||Number(o.deposit||0)>0||(o.payments||[]).length||o.inventory_deducted){alert('Orders with payments, invoices or stock deductions must be retained for cancellation review.');return;}if(!confirm('Delete this unpaid order on all paired devices?'))return;try{backupOrders('before deletion');o._deleted=true;markOrder(o);save();go('orders');}catch(e){alert('Deletion not saved: '+e.message);}}
 
 document.getElementById('completeOrderBtn').onclick=completeSelectedOrder;
 document.getElementById('editOrderBtn').onclick=()=>startEditOrder(S.selectedOrderId);
@@ -2951,7 +2942,7 @@ document.getElementById('syncNow').onclick=async()=>{
     if(!(S.lan&&S.lan.token&&S.lan.server)){alert('Pair this phone first.');return}
     if(!normaliseLanServer(S.lan.server)){alert('Enter the private Wi-Fi laptop address in Sync settings.');return}
     prepareOrderQueue();backupOrders('before Wi-Fi sync');localStorage.setItem(KEY,JSON.stringify(S));
-    const payload={schema:'sugar_canvas_phone_changes',version:13,reference_range:S.referenceRange?{start:S.referenceRange.start,end:S.referenceRange.end}:undefined,reference_range_exhausted:!!S.referenceRange&&S.referenceRange.next>S.referenceRange.end,generated_at:nowIso(),device_id:S.device_id,customers:Object.values(S.changes.customers),orders:Object.values(S.changes.orders),purchases:Object.values(S.changes.purchases),seasonal_menus:S.seasonalDirty?S.seasonal_menus:undefined};
+    const payload={schema:'sugar_canvas_phone_changes',version:13,reference_range:S.referenceRange?{start:S.referenceRange.start,end:S.referenceRange.end}:undefined,reference_range_exhausted:!!S.referenceRange&&S.referenceRange.next>S.referenceRange.end,generated_at:nowIso(),device_id:S.device_id,customers:Object.values(S.changes.customers),orders:Object.values(S.changes.orders),all_orders:(S.orders||[]).filter(o=>!o.local_reconciled_archive&&!o._deleted),purchases:Object.values(S.changes.purchases),seasonal_menus:S.seasonalDirty?S.seasonal_menus:undefined};
     const enc=b64urlJson(payload);
     if(enc.length>8000000){alert('Sync data is too large. Export Changes to Laptop instead. Your pending orders remain saved.');return}
     const ts=Math.floor(Date.now()/1000).toString();
@@ -2971,7 +2962,7 @@ document.getElementById('syncNow').onclick=async()=>{
 
 document.getElementById('exportLaptop').onclick=()=>{
   try{prepareOrderQueue();backupOrders('before file export');localStorage.setItem(KEY,JSON.stringify(S));}catch(e){alert('Recovery storage is full or unavailable. Export Order Recovery before continuing.');return;}
-  const payload={schema:'sugar_canvas_phone_changes',version:11,generated_at:nowIso(),device_id:S.device_id,customers:Object.values(S.changes.customers),orders:Object.values(S.changes.orders),purchases:Object.values(S.changes.purchases),seasonal_menus:S.seasonalDirty?S.seasonal_menus:undefined};
+  const payload={schema:'sugar_canvas_phone_changes',version:11,generated_at:nowIso(),device_id:S.device_id,customers:Object.values(S.changes.customers),orders:Object.values(S.changes.orders),all_orders:(S.orders||[]).filter(o=>!o.local_reconciled_archive&&!o._deleted),purchases:Object.values(S.changes.purchases),seasonal_menus:S.seasonalDirty?S.seasonal_menus:undefined};
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
   const a=document.createElement('a');
   a.href=URL.createObjectURL(blob);
