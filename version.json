@@ -1,4 +1,4 @@
 {
-  "version": "86.0.0",
-  "name": "Customer recovery and automatic order links"
+  "version": "87.0.0",
+  "name": "Purchase sync protection; requires laptop V435"
 }
