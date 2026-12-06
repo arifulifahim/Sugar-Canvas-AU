@@ -7,7 +7,7 @@ function titleItem(v){return String(v||'').toLowerCase().replace(/\b\w/g,c=>c.to
 function uid(){return 'ph_'+crypto.randomUUID()}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {device_id:uid(),last_sync:'Never',business:{name:'Sugar Canvas AU',abn:'',address:'',email:'',phone:'',payid:'',facebook_url:'https://www.facebook.com/sugarcanvas.au',instagram_url:'https://www.instagram.com/sugarcanvas.au',gst_registered:false},recipes:[],ingredients:[],suppliers:[],purchases:[],packaging:[],customers:[],orders:[],donut_menu:{bomboloni:{4:22,6:30,8:38,10:46},ring_glazed:{4:16,6:20,8:27},ring_cinnamon:{4:17,6:21,8:27},ring_assorted:{4:19,6:26,8:34,10:42},premium_assorted:{6:37,8:48,12:70},premium_single:{mango_passion:6.5,coffee_caramel:6.5,strawberry:6,blueberry:6}},changes:{customers:{},orders:{},purchases:{}},seasonal_menus:[],seasonalDirty:false,cakeDraft:{addons:[],customAddons:[]},donutDraft:{customItems:[],mixedPieces:[],boxes:[]},premium_donut_menu:{},donut_world:{},brownieDraft:{customItems:[]},orderCart:{active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0},lan:{server:'',token:'',device_id:'',device_name:''}}}
-const APP_VERSION='86.0.0';
+const APP_VERSION='87.0.0';
 let S=load();migratePhoneOrderReferences();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];
 if(S.orderCart.active&&S.orderCart.items.length===0){
   S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};
@@ -25,7 +25,7 @@ function normaliseLanServer(v){
 function b64urlJson(obj){const bytes=new TextEncoder().encode(JSON.stringify(obj));let bin='';bytes.forEach(b=>bin+=String.fromCharCode(b));return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function decodeB64urlJson(s){s=String(s||'').replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const bin=atob(s);const bytes=new Uint8Array([...bin].map(c=>c.charCodeAt(0)));return JSON.parse(new TextDecoder().decode(bytes))}
 async function hmacHex(secret,msg){const enc=new TextEncoder();const key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);const sig=await crypto.subtle.sign('HMAC',key,enc.encode(msg));return [...new Uint8Array(sig)].map(b=>b.toString(16).padStart(2,'0')).join('')}
-function applyLaptopSnapshot(p,clearChanges=true){if(p?.reference_range){const r=p.reference_range,old=S.referenceRange;S.referenceRange={start:r.start,end:r.end,next:old?.start===r.start?Math.max(old.next,r.start):r.start};}if(!p||p.schema!=='sugar_canvas_phone_sync')throw new Error('Wrong laptop snapshot');S.business=p.business||S.business||{};const recipeMap=p.recipe_ingredient_map||{};S.recipes=(p.recipes||[]).map(r=>{const direct=Array.isArray(r.ingredients)?r.ingredients:[];const alt=Array.isArray(r.ingredient_lines)?r.ingredient_lines:(Array.isArray(r.recipe_ingredients)?r.recipe_ingredients:[]);const mapped=Array.isArray(recipeMap[String(r.id||'')])?recipeMap[String(r.id||'')]:[];const lines=direct.length?direct:(alt.length?alt:mapped);return {...r,ingredients:lines};});S.ingredients=p.ingredients||S.ingredients||[];S.suppliers=p.suppliers||[];S.finance_payment_methods=p.finance_payment_methods||S.finance_payment_methods||[{id:'',name:'Cash',type:'Cash'}];S.purchases=p.purchases||S.purchases||[];S.packaging=p.packaging||[];S.donut_menu=p.donut_menu||S.donut_menu;S.premium_donut_menu=p.premium_donut_menu||S.premium_donut_menu||{};S.donut_world=p.donut_world||S.donut_world||{};if(clearChanges||!S.seasonalDirty)S.seasonal_menus=p.seasonal_menus||S.seasonal_menus||[];
+function applyLaptopSnapshot(p,clearChanges=true){if(p?.reference_range){const r=p.reference_range,old=S.referenceRange;S.referenceRange={start:r.start,end:r.end,next:old?.start===r.start?Math.max(old.next,r.start):r.start};}if(!p||p.schema!=='sugar_canvas_phone_sync')throw new Error('Wrong laptop snapshot');S.business=p.business||S.business||{};const recipeMap=p.recipe_ingredient_map||{};S.recipes=(p.recipes||[]).map(r=>{const direct=Array.isArray(r.ingredients)?r.ingredients:[];const alt=Array.isArray(r.ingredient_lines)?r.ingredient_lines:(Array.isArray(r.recipe_ingredients)?r.recipe_ingredients:[]);const mapped=Array.isArray(recipeMap[String(r.id||'')])?recipeMap[String(r.id||'')]:[];const lines=direct.length?direct:(alt.length?alt:mapped);return {...r,ingredients:lines};});S.ingredients=p.ingredients||S.ingredients||[];S.suppliers=p.suppliers||[];S.finance_payment_methods=p.finance_payment_methods||S.finance_payment_methods||[{id:'',name:'Cash',type:'Cash'}];mergePurchases87(p);S.packaging=p.packaging||[];S.donut_menu=p.donut_menu||S.donut_menu;S.premium_donut_menu=p.premium_donut_menu||S.premium_donut_menu||{};S.donut_world=p.donut_world||S.donut_world||{};if(clearChanges||!S.seasonalDirty)S.seasonal_menus=p.seasonal_menus||S.seasonal_menus||[];
   const changedCustomers=new Set(Object.keys(S.changes.customers||{}));const changedOrders=new Set(Object.keys(S.changes.orders||{}));
   const byCid=new Map(S.customers.map(c=>[c.phone_sync_id||c.id,c]));(p.customers||[]).forEach(c=>{const id=c.phone_sync_id||c.id;if(clearChanges||!changedCustomers.has(id)){const norm=x=>String(x||'').trim().replace(/\s+/g,' ').toLowerCase();for(const [key,local] of byCid){if(key!==id&&!changedCustomers.has(key)&&(local.id===c.id||(local.auto_created&&norm(local.name)===norm(c.name))))byCid.delete(key);}byCid.set(id,c);}});S.customers=[...byCid.values()];
   const byOid=new Map(),unidentified=[];
@@ -60,7 +60,7 @@ function applyLaptopSnapshot(p,clearChanges=true){if(p?.reference_range){const r
   }
   for(const [id,o] of Object.entries(S.changes.orders||{})){if(!o._deleted&&!byOid.has(id))byOid.set(id,{...o});}
   const deleted=new Set(p.deleted_order_ids||[]); S.orders=[...byOid.values(),...unidentified].filter(o=>changedOrders.has(orderKey(o))||(!deleted.has(orderKey(o))&&!deleted.has(String(o.id||''))));
-  if(clearChanges){S.changes.customers={};S.changes.purchases={};S.seasonalDirty=false;}migratePhoneOrderReferences();ensurePhoneCustomerIds();S.last_sync=new Date().toLocaleString();prune();}
+  if(clearChanges){S.changes.customers={};S.seasonalDirty=false;}migratePhoneOrderReferences();ensurePhoneCustomerIds();S.last_sync=new Date().toLocaleString();prune();}
 function currentReturnUrl(){return location.origin+location.pathname}
 const ORDER_RECOVERY_PREFIX=KEY+':order-recovery:';
 function orderRecoveryKeys(){
@@ -70,13 +70,14 @@ function orderRecoveryKeys(){
 function backupOrders(reason){
   const cutoff=Date.now()-30*86400000;
   const keys=orderRecoveryKeys();
-  const content=JSON.stringify({orders:S.orders||[],pending:S.changes?.orders||{}});
+  const content=JSON.stringify({orders:S.orders||[],pending:S.changes?.orders||{},purchases:S.purchases||[],pending_purchases:S.changes?.purchases||{}});
   const latest=keys[keys.length-1];
   if(latest){try{if(JSON.parse(localStorage.getItem(latest)).content===content)return;}catch(e){}}
   for(const k of keys){const stamp=Number(k.slice(ORDER_RECOVERY_PREFIX.length).split('-')[0]);if(Number.isFinite(stamp)&&stamp<cutoff)localStorage.removeItem(k);}
   localStorage.setItem(ORDER_RECOVERY_PREFIX+Date.now()+'-'+uid(),JSON.stringify({created_at:nowIso(),reason,content}));
 }
 function prepareOrderQueue(){
+  for(const p of Object.values(S.changes.purchases||{})){if(!p.purchase_change_id)p.purchase_change_id=uid();if(p.purchase_base_revision===undefined)p.purchase_base_revision=p.purchase_revision??null;}
   for(const [id,order] of Object.entries(S.changes.orders||{})){
     if(!order.sync_change_id)order.sync_change_id=uid();
     order.sync_created_at=order.sync_created_at||order.created||nowIso();
@@ -115,15 +116,16 @@ function handleLanReturn(){
         const target=String(data.result?.ack_order_targets?.[id]||id);
         if(target!==id){S.orders=(S.orders||[]).map(o=>orderKey(o)===id?{...o,local_reconciled_archive:true}:o);}
       }
+      acknowledgePurchases87(data);
       applyLaptopSnapshot(data.snapshot,false);
       S.orderSyncConflicts=data.result?.reference_conflicts||[];
-      S.changes.customers={};S.changes.purchases={};S.seasonalDirty=false;
+      S.changes.customers={};S.seasonalDirty=false;
       S.lastOrderSyncReport={at:nowIso(),acknowledged:ack.size,pending:Object.keys(remaining).length};
     }
     localStorage.setItem(KEY,JSON.stringify(S));
     history.replaceState(null,'',location.pathname+location.search);
     if(pair)alert('Phone paired. Pending orders preserved.');
-    else{const report=S.lastOrderSyncReport;alert('Laptop acknowledged '+report.acknowledged+' order change(s). '+report.pending+' still pending.\n'+(S.orderSyncConflicts||[]).map(c=>(c.reference||'Order')+': '+(c.reason||'Duplicate reference — review required')).join('\n'));}
+    else{const report=S.lastOrderSyncReport;alert('Laptop acknowledged '+report.acknowledged+' order change(s). '+report.pending+' orders still pending.\n'+Object.keys(S.changes.purchases||{}).length+' purchases still pending.\n'+(S.purchaseSyncConflicts||[]).map(c=>c.reason).join('\n')+'\n'+(S.orderSyncConflicts||[]).map(c=>(c.reference||'Order')+': '+(c.reason||'Duplicate reference — review required')).join('\n'));}
     return true;
   }catch(e){
     if(original)S=JSON.parse(original);
@@ -157,7 +159,31 @@ function markOrder(o){
   o.sync_change_id=uid();
   S.changes.orders[id]=JSON.parse(JSON.stringify(o));
 }
-function markPurchase(p){S.changes.purchases[p.phone_sync_id]=p}
+function mergePurchases87(snapshot){
+ const pending=S.changes.purchases||{}, deleted=new Set(snapshot.deleted_purchase_ids||[]);
+ const rows=new Map((S.purchases||[]).map(p=>[purchaseKey(p),p]));
+ for(const p of snapshot.purchases||[]){
+   const id=purchaseKey(p);if(!id||pending[id])continue;
+   if(p.id)for(const [key,local] of rows)if(key!==id&&local.id===p.id&&!pending[key])rows.delete(key);
+   rows.set(id,p);
+ }
+ for(const [id,p] of Object.entries(pending)){if(p._deleted)rows.delete(id);else rows.set(id,p);}
+ S.purchases=[...rows.values()].filter(p=>!deleted.has(purchaseKey(p))&&!deleted.has(String(p.id||''))||!!pending[purchaseKey(p)]&&!pending[purchaseKey(p)]._deleted);
+}
+function acknowledgePurchases87(data){
+ const ack=data.result?.ack_purchase_changes||{}, rows=new Set((data.snapshot?.purchases||[]).map(purchaseKey)),deleted=new Set(data.snapshot?.deleted_purchase_ids||[]);
+ for(const [id,p] of Object.entries(S.changes.purchases||{})){
+   if(p.purchase_change_id&&ack[id]===p.purchase_change_id&&(p._deleted?deleted.has(id):rows.has(id)))delete S.changes.purchases[id];
+ }
+ S.purchaseSyncConflicts=data.result?.purchase_conflicts||[];
+}
+function markPurchase(p){
+ const id=purchaseKey(p);if(!id)throw Error('Missing purchase ID');
+ const old=S.changes.purchases[id];p.phone_sync_id=id;
+ p.purchase_base_revision=old?old.purchase_base_revision??null:p.purchase_revision??null;
+ p.purchase_change_id=uid();
+ S.changes.purchases[id]=JSON.parse(JSON.stringify(p));
+}
 function orderKey(o){return [o?.phone_sync_id,o?.id].map(x=>String(x||'').trim()).find(x=>x&&!/^(?:REF|ORD|QUO|INV|DRAFT)-/i.test(x))||''}
 function findOrder(id){return S.orders.find(o=>orderKey(o)===String(id||''))}
 function nextSequentialRef(field,prefix,start=1001){
@@ -2450,7 +2476,7 @@ document.getElementById('cancelPurchaseEditBtn').onclick=()=>{resetPurchaseForm(
 document.getElementById('deletePurchaseBtn').onclick=()=>{
   const p=findPhonePurchase(selectedPurchaseId);if(!p)return;
   if(!confirm('Delete purchase '+(p.invoice_no||'')+' from '+(p.supplier||'vendor')+'? It will be deleted from the laptop and Finance after sync.'))return;
-  const id=purchaseKey(p);S.purchases=S.purchases.filter(x=>purchaseKey(x)!==id);S.changes.purchases[id]={phone_sync_id:id,_deleted:true,modified_at:nowIso()};save();go('purchases')
+  const id=purchaseKey(p);S.purchases=S.purchases.filter(x=>purchaseKey(x)!==id);markPurchase({...p,phone_sync_id:id,_deleted:true,modified_at:nowIso()});save();go('purchases')
 };
 
 function dashboardRows85(kind,now=new Date()){
