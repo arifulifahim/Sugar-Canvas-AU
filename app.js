@@ -7,7 +7,7 @@ function titleItem(v){return String(v||'').toLowerCase().replace(/\b\w/g,c=>c.to
 function uid(){return 'ph_'+crypto.randomUUID()}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {device_id:uid(),last_sync:'Never',business:{name:'Sugar Canvas AU',abn:'',address:'',email:'',phone:'',payid:'',facebook_url:'https://www.facebook.com/sugarcanvas.au',instagram_url:'https://www.instagram.com/sugarcanvas.au',gst_registered:false},recipes:[],ingredients:[],suppliers:[],purchases:[],packaging:[],customers:[],orders:[],donut_menu:{bomboloni:{4:22,6:30,8:38,10:46},ring_glazed:{4:16,6:20,8:27},ring_cinnamon:{4:17,6:21,8:27},ring_assorted:{4:19,6:26,8:34,10:42},premium_assorted:{6:37,8:48,12:70},premium_single:{mango_passion:6.5,coffee_caramel:6.5,strawberry:6,blueberry:6}},changes:{customers:{},orders:{},purchases:{}},seasonal_menus:[],seasonalDirty:false,cakeDraft:{addons:[],customAddons:[]},donutDraft:{customItems:[],mixedPieces:[],boxes:[]},premium_donut_menu:{},donut_world:{},brownieDraft:{customItems:[]},orderCart:{active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0},lan:{server:'',token:'',device_id:'',device_name:''}}}
-const APP_VERSION='90.0.0';
+const APP_VERSION='91.0.0';
 let S=load();migratePhoneOrderReferences();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];
 if(S.orderCart.active&&S.orderCart.items.length===0){
   S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};
@@ -554,6 +554,8 @@ function syncOrderCartCustomerFromUI(){
 }
 function renderOrderCart(){
   const sel=document.getElementById('cartCustomer');if(!sel)return;
+  document.getElementById('cartSaveQuote').textContent=S.orderCart.edit_key?'Update Quotation':'Save Quotation';
+  document.getElementById('cartConfirmOrder').textContent=S.orderCart.edit_key?'Update Order':'Confirm Order';
   customerOptions(sel);
   const c=orderCartCustomer();
   if(c){
@@ -686,15 +688,18 @@ function finishOrderCart(status){
   const total=productTotal+S.orderCart.delivery_charge;
   const minDep=minimumConfirmDeposit(total,cost);
   if(status==='Confirmed'&&S.orderCart.deposit+0.001<minDep){alert('Minimum payment required: '+money(minDep)+'. Save as a quotation if payment has not been received.');return}
-  const orderNo=nextSequentialRef('order_no','ORD-',1001),syncId=uid(),allLines=[];
+  const editing=S.orderCart.edit_key?findOrder(S.orderCart.edit_key):null;
+  if(S.orderCart.edit_key&&(!editing||editing._deleted||editing.local_reconciled_archive||editing.invoice_no||Number(editing.deposit||0)>0||(editing.payments||[]).length||editing.inventory_deducted||['completed','finalised','cancelled'].includes(String(editing.workflow_status||editing.status||'').toLowerCase())||(editing.sync_revision??null)!==S.orderCart.edit_revision||(editing.modified_at||'')!==S.orderCart.edit_modified)){alert('The original order has changed. Cancel this edit and reopen the order. Nothing has been overwritten.');return;}
+  if(editing&&String(editing.workflow_status||editing.status||'').toLowerCase()==='confirmed'&&status==='Quotation'){alert('Use Update Order to retain confirmed status.');return;}
+  const orderNo=editing?(editing.order_reference||editing.order_no||editing.quote_no):nextSequentialRef('order_no','ORD-',1001),syncId=editing?orderKey(editing):uid(),allLines=[];
   items.forEach((o,idx)=>{
     const section=o.item||o.product_type||('Item '+(idx+1));
     if(Array.isArray(o.items)&&o.items.length)o.items.forEach(x=>allLines.push({...x,id:x.id||uid(),order_section:section,source_product_type:o.product_type||''}));
     else allLines.push({id:uid(),item:section,item_type:o.product_type||'Order Item',quantity:o.quantity||1,price:o.price||0,base_cost:o.cost||o.base_cost||0,order_section:section});
   });
   const snapshot=customerSnapshot(cust);
-  const combined={...snapshot,phone_sync_id:syncId,order_no:orderNo,quote_no:orderNo,quote_created_date:status==='Quotation'?todayIso():'',confirmed_date:status==='Confirmed'?todayIso():'',customer:cust.name||cust.contact_person||cust.business_name||S.orderCart.customer,item:'Combined Order - '+items.length+' item'+(items.length===1?'':'s'),items:allLines,order_sections:items,quantity:items.reduce((n,o)=>n+Number(o.quantity||1),0),target_weight_g:0,product_type:'Combined',date:S.orderCart.date,base_cost:cost,cost,packaging_type:'Multiple',packaging_cost:items.reduce((n,o)=>n+Number(o.packaging_cost||0),0),customisation:items.reduce((n,o)=>n+Number(o.customisation||0),0),delivery_needed:S.orderCart.delivery_needed,delivery_charge:S.orderCart.delivery_charge,price:total,deposit:S.orderCart.deposit,status,minimum_deposit_required:minDep,workflow_status:status==='Confirmed'?'Confirmed':'',note:'One customer order with '+items.map(o=>o.item||o.product_type).join(' + '),created:todayIso(),modified_at:nowIso()};
-  S.orders.unshift(combined);markOrder(combined);
+  const combined={...(editing||{}),...snapshot,phone_sync_id:syncId,order_no:orderNo,quote_no:orderNo,quote_created_date:editing?.quote_created_date||(status==='Quotation'?todayIso():''),confirmed_date:editing?.confirmed_date||(status==='Confirmed'?todayIso():''),customer:cust.name||cust.contact_person||cust.business_name||S.orderCart.customer,item:'Combined Order - '+items.length+' item'+(items.length===1?'':'s'),items:allLines,order_sections:items,quantity:items.reduce((n,o)=>n+Number(o.quantity||1),0),target_weight_g:0,product_type:'Combined',date:S.orderCart.date,base_cost:cost,cost,packaging_type:'Multiple',packaging_cost:items.reduce((n,o)=>n+Number(o.packaging_cost||0),0),customisation:items.reduce((n,o)=>n+Number(o.customisation||0),0),delivery_needed:S.orderCart.delivery_needed,delivery_charge:S.orderCart.delivery_charge,price:total,deposit:S.orderCart.deposit,status,minimum_deposit_required:minDep,workflow_status:status==='Confirmed'?'Confirmed':'',note:'One customer order with '+items.map(o=>o.item||o.product_type).join(' + '),created:editing?.created||todayIso(),modified_at:nowIso()};
+  if(editing){combined.order_reference=orderNo;combined.note=editing.note||combined.note;backupOrders('before saving combined edit');S.orders[S.orders.indexOf(editing)]=combined;}else S.orders.unshift(combined);markOrder(combined);
   S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};
   localStorage.setItem(KEY,JSON.stringify(S));save();alert((status==='Quotation'?'Quotation ':'Order ')+orderNo+' saved.');go('orders',{force:true});
 }
@@ -2075,8 +2080,21 @@ function completeSelectedOrder(){
   openOrderDetail(S.selectedOrderId);
   alert('Order completed. Sync Now to automatically receive the official invoice number and generate the laptop PDF.');
 }
+function restoreCombinedCart91(o){
+  if(!Array.isArray(o.order_sections)||!o.order_sections.length)throw Error('This older combined order has no saved product sections. Its original items are protected; edit it on the laptop.');
+  if(o.invoice_no||Number(o.deposit||0)>0||(o.payments||[]).length||o.inventory_deducted||['completed','finalised','cancelled'].includes(String(o.workflow_status||o.status||'').toLowerCase()))throw Error('This order has financial or stock history. Edit it on the laptop to preserve that history.');
+  return {active:true,edit_key:orderKey(o),edit_revision:o.sync_revision??null,edit_modified:o.modified_at||'',customer:o.customer||'',customer_key:o.customer_phone_sync_id||'',items:JSON.parse(JSON.stringify(o.order_sections)),date:o.date||todayIso(),delivery_needed:!!o.delivery_needed,delivery_charge:Number(o.delivery_charge||0),deposit:Number(o.deposit||0)};
+}
 function startEditOrder(id){
   const o=findOrder(id);if(!o)return;
+  if(String(o.product_type||'').toLowerCase()==='combined'||Array.isArray(o.order_sections)){
+    try{
+      if(S.orderCart?.active&&!confirmLeaveUnsavedOrder())return;
+      const cart=restoreCombinedCart91(o);backupOrders('before combined order edit');
+      clearEditMode();S.orderCart=cart;localStorage.setItem(KEY,JSON.stringify(S));go('orderCart',{force:true});
+    }catch(e){alert(e.message);}
+    return;
+  }
   S.editingOrderId=orderKey(o);
   if(isBrownieOrder(o)){
     document.getElementById('brownieCustomer').value=o.customer||'';
