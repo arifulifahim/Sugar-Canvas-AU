@@ -7,7 +7,7 @@ function titleItem(v){return String(v||'').toLowerCase().replace(/\b\w/g,c=>c.to
 function uid(){return 'ph_'+crypto.randomUUID()}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {device_id:uid(),last_sync:'Never',business:{name:'Sugar Canvas AU',abn:'',address:'',email:'',phone:'',payid:'',facebook_url:'https://www.facebook.com/sugarcanvas.au',instagram_url:'https://www.instagram.com/sugarcanvas.au',gst_registered:false},recipes:[],ingredients:[],suppliers:[],purchases:[],packaging:[],customers:[],orders:[],donut_menu:{bomboloni:{4:22,6:30,8:38,10:46},ring_glazed:{4:16,6:20,8:27},ring_cinnamon:{4:17,6:21,8:27},ring_assorted:{4:19,6:26,8:34,10:42},premium_assorted:{6:37,8:48,12:70},premium_single:{mango_passion:6.5,coffee_caramel:6.5,strawberry:6,blueberry:6}},changes:{customers:{},orders:{},purchases:{}},seasonal_menus:[],seasonalDirty:false,cakeDraft:{addons:[],customAddons:[]},donutDraft:{customItems:[],mixedPieces:[],boxes:[]},premium_donut_menu:{},donut_world:{},brownieDraft:{customItems:[]},orderCart:{active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0},lan:{server:'',token:'',device_id:'',device_name:''}}}
-const APP_VERSION='87.0.0';
+const APP_VERSION='88.0.0';
 let S=load();migratePhoneOrderReferences();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];
 if(S.orderCart.active&&S.orderCart.items.length===0){
   S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};
@@ -1830,7 +1830,7 @@ async function buildQuoteCanvas(o){
   x.fillStyle=blush;x.fillRect(0,0,width,240);
   x.fillStyle=pink;x.fillRect(0,0,width,18);
 
-  const logo=await loadReceiptLogo();
+  const logo=await Promise.race([loadReceiptLogo(),new Promise(resolve=>setTimeout(()=>resolve(null),3000))]);
   if(logo){const max=108,scale=Math.min(max/logo.width,max/logo.height);x.drawImage(logo,54,46,logo.width*scale,logo.height*scale)}
   x.textAlign='left';x.fillStyle=deep;x.font='bold 31px Arial';x.fillText(b.name||'Sugar Canvas AU',185,82);
   x.fillStyle=muted;x.font='16px Arial';x.fillText('ABN '+(b.abn||'Not synced'),185,111);
@@ -1924,7 +1924,7 @@ function roundRect(ctx,x,y,w,h,r){
   ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
 }
 async function quoteFile(o){
-  const canvas=await buildQuoteCanvas(o);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png',1));
+  const canvas=await buildQuoteCanvas(o);const blob=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Quotation image export timed out. Try again.')),8000);canvas.toBlob(b=>{clearTimeout(timer);if(b)resolve(b);else reject(new Error('Could not export quotation image.'));},'image/png',1);});
   return {canvas,blob,file:new File([blob],`Sugar_Canvas_Quotation_${quoteRef(o).replace(/[^A-Za-z0-9_-]/g,'_')}.png`,{type:'image/png'})};
 }
 async function shareQuote(o){
@@ -1937,8 +1937,21 @@ async function openQuotation(o){
   const wrap=document.createElement('div');wrap.id='quoteOverlay';wrap.style.cssText='position:fixed;inset:0;z-index:20000;background:rgba(25,15,20,.72);padding:14px;overflow:auto;display:flex;align-items:flex-start;justify-content:center';
   const card=document.createElement('div');card.style.cssText='background:white;border-radius:20px;padding:14px;width:min(430px,100%);margin:14px auto';
   card.innerHTML='<div style="font-size:20px;font-weight:900;text-align:center;margin:4px 0 12px">Sugar Canvas Quotation</div><div id="quotePreview" style="text-align:center">Preparing quotation…</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px"><button id="shareQuote">Share / Email</button><button id="saveQuote" class="secondary">Save Quotation</button><button id="printQuote" class="secondary">Print / Save PDF</button><button id="closeQuote" class="secondary">Close</button></div>';
-  wrap.appendChild(card);document.body.appendChild(wrap);const {canvas}=await quoteFile(o);canvas.style.cssText='width:100%;height:auto;border:1px solid #eee;border-radius:8px';const prev=document.getElementById('quotePreview');prev.innerHTML='';prev.appendChild(canvas);
-  document.getElementById('shareQuote').onclick=()=>shareQuote(o);document.getElementById('saveQuote').onclick=()=>saveQuoteFile(o);document.getElementById('printQuote').onclick=()=>printQuote(o);document.getElementById('closeQuote').onclick=()=>wrap.remove();
+  wrap.appendChild(card);document.body.appendChild(wrap);
+  const prev=card.querySelector('#quotePreview');
+  const share=card.querySelector('#shareQuote'),saveBtn=card.querySelector('#saveQuote'),print=card.querySelector('#printQuote');
+  card.querySelector('#closeQuote').onclick=()=>wrap.remove();
+  const actions=[share,saveBtn,print];actions.forEach(btn=>btn.disabled=true);
+  try{
+    const {canvas,blob,file}=await quoteFile(o);
+    if(!wrap.isConnected)return;
+    canvas.style.cssText='width:100%;height:auto;border:1px solid #eee;border-radius:8px';prev.replaceChildren(canvas);
+    share.onclick=async()=>{try{if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]})))await navigator.share({title:'Sugar Canvas Quotation',files:[file]});else alert('Use Save Quotation on this phone.');}catch(e){if(e.name!=='AbortError')alert(e.message);}};
+    saveBtn.onclick=()=>{const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download=file.name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1500);};
+    print.onclick=()=>{const w=window.open('','_blank');if(!w){alert('Allow pop-ups to print the quotation.');return;}w.document.write('<!doctype html><title>Quotation</title><style>@page{size:A4;margin:8mm}img{width:100%;height:auto}</style><img src="'+canvas.toDataURL('image/png')+'">');w.document.close();const img=w.document.querySelector('img');if(img.complete)w.print();else img.onload=()=>w.print();};
+    actions.forEach(btn=>btn.disabled=false);
+  }catch(e){if(wrap.isConnected){prev.textContent='Could not prepare quotation: '+(e.message||String(e));const retry=document.createElement('button');retry.textContent='Try again';retry.onclick=()=>openQuotation(o);prev.appendChild(retry);}}
+
 }
 
 async function openPosReceipt(o){
