@@ -7,7 +7,7 @@ function titleItem(v){return String(v||'').toLowerCase().replace(/\b\w/g,c=>c.to
 function uid(){return 'ph_'+crypto.randomUUID()}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {device_id:uid(),last_sync:'Never',business:{name:'Sugar Canvas AU',abn:'',address:'',email:'',phone:'',payid:'',facebook_url:'https://www.facebook.com/sugarcanvas.au',instagram_url:'https://www.instagram.com/sugarcanvas.au',gst_registered:false},recipes:[],ingredients:[],suppliers:[],purchases:[],packaging:[],customers:[],orders:[],donut_menu:{bomboloni:{4:22,6:30,8:38,10:46},ring_glazed:{4:16,6:20,8:27},ring_cinnamon:{4:17,6:21,8:27},ring_assorted:{4:19,6:26,8:34,10:42},premium_assorted:{6:37,8:48,12:70},premium_single:{mango_passion:6.5,coffee_caramel:6.5,strawberry:6,blueberry:6}},changes:{customers:{},orders:{},purchases:{}},seasonal_menus:[],seasonalDirty:false,cakeDraft:{addons:[],customAddons:[]},donutDraft:{customItems:[],mixedPieces:[],boxes:[]},premium_donut_menu:{},donut_world:{},brownieDraft:{customItems:[]},orderCart:{active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0},lan:{server:'',token:'',device_id:'',device_name:''}}}
-const APP_VERSION='97.0.0';
+const APP_VERSION='98.0.0';
 let S=load();migratePhoneOrderReferences();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];
 if(S.orderCart.active&&S.orderCart.items.length===0){
   S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};
@@ -1765,7 +1765,7 @@ function loadFacebookReviewQr(){
   });
 }
 async function buildPosReceiptCanvas(o){
-  const width=720, height=Math.max(1320, 1000+((o.items||[]).length+1)*72);
+  const width=720, height=Math.max(1500, 1250+(customerDocumentLines(o).length+2)*100);
   const c=document.createElement('canvas');c.width=width;c.height=height;
   const x=c.getContext('2d');x.fillStyle='#ffffff';x.fillRect(0,0,width,height);
   const b=S.business||{}, cust=customerForOrder(o);
@@ -1828,14 +1828,14 @@ async function buildPosReceiptCanvas(o){
   x.textAlign='right';x.fillText('Amount',right,y);y+=28;
   x.strokeStyle='#ead7df';x.beginPath();x.moveTo(left,y);x.lineTo(right,y);x.stroke();y+=30;
 
-  const lines=customerQuotationLines(o).map(it=>({name:titleItem(it.item||it.recipe||'Order'),qty:Number(it.quantity||1),amount:Number(it.price||0)}));
+  const lines=customerDocumentLines(o).map(it=>({name:it.document_name,qty:Number(it.quantity||1),amount:it.price==null?null:Number(it.price)}));
   if(!lines.length)lines.push({name:titleItem(o.item||'Order'),qty,amount:goodsTotal});
   if(delivery>0&&!lines.some(l=>l.name.toLowerCase()==='delivery')){
     if(!o.items?.length&&lines.length===1&&Math.abs(lines[0].amount-total)<0.005)lines[0].amount-=delivery;
     lines.push({name:'Delivery',qty:1,amount:delivery});
   }
   const delta=Math.round((total-lines.reduce((sum,l)=>sum+l.amount,0))*100)/100;
-  if(Math.abs(delta)>=0.01)lines.push({name:delta<0&&Math.abs(delta+Number(o.discount||0))<0.005?'Discount':'Order price adjustment',qty:'',amount:delta});
+  if(lines.every(l=>l.amount!=null)&&Math.abs(delta)>=0.01)lines.push({name:delta<0&&Math.abs(delta+Number(o.discount||0))<0.005?'Discount':'Order price adjustment',qty:'',amount:delta});
   for(const l of lines){
     x.font='18px Arial';x.textAlign='left';x.fillStyle='#38232d';
     const words=l.name.split(/\s+/),wrapped=[];let line='';
@@ -1843,7 +1843,7 @@ async function buildPosReceiptCanvas(o){
     if(line)wrapped.push(line);
     wrapped.forEach((part,i)=>x.fillText(part,left,y+i*24));
     x.textAlign='center';x.fillText(String(l.qty),520,y);
-    x.textAlign='right';x.fillText(money(l.amount),right,y);
+    x.textAlign='right';x.fillText(l.amount==null?'—':money(l.amount),right,y);
     y+=Math.max(1,wrapped.length)*24+15;
   }
   y+=8;x.strokeStyle='#ead7df';x.beginPath();x.moveTo(left,y);x.lineTo(right,y);x.stroke();y+=38;
@@ -1899,7 +1899,7 @@ async function printPosReceipt(o){
 function quoteRef(o){
   return ensureQuotationNumber(o);
 }
-function customerQuotationLines(o){
+function legacyCustomerQuotationLines(o){
   const clean=name=>String(name||'Order item').replace(/\s*\(\s*\d+(?:\.\d+)?\s*(?:grams?|gm?s?|kg)\s*\)/gi,'').replace(/\s*[•–-]\s*\d+(?:\.\d+)?\s*(?:grams?|gm?s?|kg)\b/gi,'').trim();
   const raw=Array.isArray(o.items)&&o.items.length?o.items:[o];
   const rows=[],groups=new Map(),pending=[];let main=null;
@@ -1911,10 +1911,40 @@ function customerQuotationLines(o){
     if(type!=='add-on'){main=row;if(group)groups.set(group,row);}
   }
   for(const p of pending){const target=(p.group&&groups.get(p.group))||p.main||rows.find(r=>String(r.item_type||'').toLowerCase()!=='add-on');if(target)target.price=Math.round((target.price+p.price)*100)/100;else rows.push({item:p.name,quantity:p.quantity,price:p.price});}
-  return rows.filter(r=>r.price>0);
+  return rows;
+}
+function customerDocumentLines(o){
+  const delivery=Math.max(0,Number(o.delivery_charge||0)),total=Number(o.price||0);
+  const sections=Array.isArray(o.order_sections)?o.order_sections.filter(Boolean):[];
+  const combined=String(o.product_type||'').toLowerCase()==='combined'||/^combined order/i.test(String(o.item||''));
+  const clean=n=>String(n||'Order item').replace(/\s*\(\s*\d+(?:\.\d+)?\s*(?:grams?|gm?s?|kg)\s*\)/gi,'').replace(/\s*[•–-]\s*\d+(?:\.\d+)?\s*(?:grams?|gm?s?|kg)\b/gi,'').trim();
+  let rows;
+  if(sections.length){
+    rows=sections.map(t=>({item:clean(t.item||t.recipe||t.product_type),quantity:t.quantity||1,price:Number(t.price||0)-Math.max(0,Number(t.delivery_charge||0))}));
+  }else{
+    rows=legacyCustomerQuotationLines(o);
+    if(!combined&&(!rows.some(t=>t.price>0)||!Array.isArray(o.items)||!o.items.length)){
+      rows=[{item:clean(o.item||o.recipe),quantity:o.quantity||1,price:total-delivery}];
+    }else if(combined){
+      rows=rows.map(t=>({...t,price:t.price>0?t.price:null}));
+    }
+  }
+  if(!rows.length)rows=[{item:clean(o.item||o.recipe),quantity:o.quantity||1,price:total-delivery}];
+  const key='sugar_canvas_document_names:'+orderKey(o);
+  let names={};try{names=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch(e){}
+  return rows.map((t,i)=>{const original=titleItem(t.item||t.recipe||'Order item');return {...t,item:original,document_name:names[i]?.original===original?names[i].name:original,document_original:original};});
+}
+function editDocumentNames(o,reopen){
+  const rows=customerDocumentLines(o);
+  const {wrap,card}=seasonalModal('Edit customer-facing descriptions','<p class="small">These names appear on the quotation and invoice on this phone. Recipe names, prices and costs do not change.</p><div id="documentNameRows"></div><button id="documentNameSave">Save descriptions</button><button id="documentNameCancel" class="secondary">Cancel</button>');
+  wrap.style.zIndex='30000';
+  const container=card.querySelector('#documentNameRows');
+  rows.forEach((row,i)=>{const label=document.createElement('label');label.textContent='Item '+(i+1);const input=document.createElement('input');input.type='text';input.maxLength=100;input.value=row.document_name;label.appendChild(input);container.appendChild(label)});
+  card.querySelector('#documentNameCancel').onclick=()=>wrap.remove();
+  card.querySelector('#documentNameSave').onclick=()=>{const names={};const inputs=[...container.querySelectorAll('input')];if(inputs.some(x=>!x.value.trim())){alert('Enter a description for every item.');return;}rows.forEach((row,i)=>names[i]={original:row.document_original,name:inputs[i].value.trim()});try{localStorage.setItem('sugar_canvas_document_names:'+orderKey(o),JSON.stringify(names));}catch(e){alert('Could not save descriptions: '+e.message);return;}wrap.remove();reopen(o);};
 }
 async function buildQuoteCanvas(o){
-  const width=720,height=1420;
+  const linesToDraw=customerDocumentLines(o);const width=720,height=Math.max(1420,1420+Math.max(0,linesToDraw.length-3)*46);
   const c=document.createElement('canvas');c.width=width;c.height=height;
   const x=c.getContext('2d');
   const b=S.business||{},cust=customerForOrder(o),ref=quoteRef(o);
@@ -1976,19 +2006,19 @@ async function buildQuoteCanvas(o){
   x.fillStyle=deep;roundRect(x,left,y,right-left,46,12);x.fill();
   x.fillStyle='#fff';x.font='bold 14px Arial';x.fillText('DESCRIPTION',left+16,y+29);x.textAlign='center';x.fillText('QTY',527,y+29);x.textAlign='right';x.fillText('AMOUNT',right-16,y+29);x.textAlign='left';y+=62;
 
-  const linesToDraw=customerQuotationLines(o);
-  linesToDraw.slice(0,12).forEach((it,i)=>{
+  linesToDraw.forEach((it,i)=>{
     if(i%2===0){x.fillStyle=soft;x.fillRect(left,y-20,right-left,46)}
-    let name=titleItem(it.item||it.recipe||'Item');
+    let name=it.document_name||it.item||'Item';
 
-    x.fillStyle=dark;x.font='15px Arial';x.textAlign='left';x.fillText(name.slice(0,48),left+16,y+9);
+    x.fillStyle=dark;x.font='15px Arial';x.textAlign='left';x.fillText(name,left+16,y+9,440);
     x.textAlign='center';x.fillText(String(Math.max(1,Number(it.quantity||1))),527,y+9);
-    x.textAlign='right';x.fillText(money(it.price||0),right-16,y+9);
+    x.textAlign='right';x.fillText(it.price==null?'—':money(it.price),right-16,y+9);
     x.strokeStyle=line;x.beginPath();x.moveTo(left,y+24);x.lineTo(right,y+24);x.stroke();x.textAlign='left';y+=46;
   });
   const delivery=Number(o.delivery_charge||0);
   if(delivery>0){x.fillStyle=dark;x.font='15px Arial';x.fillText('Delivery',left+16,y+9);x.textAlign='center';x.fillText('1',527,y+9);x.textAlign='right';x.fillText(money(delivery),right-16,y+9);x.textAlign='left';y+=46}
 
+  const knownLines=linesToDraw.every(it=>it.price!=null);const adjustment=Math.round((total-delivery-linesToDraw.reduce((n,it)=>n+Number(it.price||0),0))*100)/100;if(knownLines&&Math.abs(adjustment)>=0.01){x.fillStyle=dark;x.font='15px Arial';x.fillText('Order price adjustment',left+16,y+9);x.textAlign='right';x.fillText(money(adjustment),right-16,y+9);x.textAlign='left';y+=46;}
   // Total summary
   const boxW=300,boxH=158,boxX=right-boxW;
   x.fillStyle=blush;roundRect(x,boxX,y+10,boxW,boxH,18);x.fill();
@@ -2013,9 +2043,9 @@ async function buildQuoteCanvas(o){
   y+=payH+35;
   if(o.note){x.fillStyle=deep;x.font='bold 15px Arial';x.textAlign='left';x.fillText('Notes',left,y);x.fillStyle=muted;x.font='14px Arial';x.fillText(String(o.note).slice(0,75),left+58,y);y+=28}
 
-  x.strokeStyle=line;x.beginPath();x.moveTo(left,1350);x.lineTo(right,1350);x.stroke();
-  x.fillStyle=deep;x.textAlign='center';x.font='bold 15px Arial';x.fillText('Sugar Canvas AU • Where Cake Becomes Art',width/2,1378);
-  x.fillStyle=muted;x.font='13px Arial';x.fillText('Thank you for choosing Sugar Canvas AU',width/2,1402);
+  x.strokeStyle=line;x.beginPath();x.moveTo(left,height-70);x.lineTo(right,height-70);x.stroke();
+  x.fillStyle=deep;x.textAlign='center';x.font='bold 15px Arial';x.fillText('Sugar Canvas AU • Where Cake Becomes Art',width/2,height-42);
+  x.fillStyle=muted;x.font='13px Arial';x.fillText('Thank you for choosing Sugar Canvas AU',width/2,height-18);
   return c;
 }
 function roundRect(ctx,x,y,w,h,r){
@@ -2034,11 +2064,11 @@ async function openQuotation(o){
   const old=document.getElementById('quoteOverlay');if(old)old.remove();
   const wrap=document.createElement('div');wrap.id='quoteOverlay';wrap.style.cssText='position:fixed;inset:0;z-index:20000;background:rgba(25,15,20,.72);padding:14px;overflow:auto;display:flex;align-items:flex-start;justify-content:center';
   const card=document.createElement('div');card.style.cssText='background:white;border-radius:20px;padding:14px;width:min(430px,100%);margin:14px auto';
-  card.innerHTML='<div style="font-size:20px;font-weight:900;text-align:center;margin:4px 0 12px">Sugar Canvas Quotation</div><div id="quotePreview" style="text-align:center">Preparing quotation…</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px"><button id="shareQuote">Share / Email</button><button id="saveQuote" class="secondary">Save Quotation</button><button id="printQuote" class="secondary">Print / Save PDF</button><button id="closeQuote" class="secondary">Close</button></div>';
+  card.innerHTML='<div style="font-size:20px;font-weight:900;text-align:center;margin:4px 0 12px">Sugar Canvas Quotation</div><div id="quotePreview" style="text-align:center">Preparing quotation…</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px"><button id="shareQuote">Share / Email</button><button id="saveQuote" class="secondary">Save Quotation</button><button id="printQuote" class="secondary">Print / Save PDF</button><button id="closeQuote" class="secondary">Close</button><button id="editQuoteNames" class="secondary" style="grid-column:1/-1">Edit item descriptions</button></div>';
   wrap.appendChild(card);document.body.appendChild(wrap);
   const prev=card.querySelector('#quotePreview');
   const share=card.querySelector('#shareQuote'),saveBtn=card.querySelector('#saveQuote'),print=card.querySelector('#printQuote');
-  card.querySelector('#closeQuote').onclick=()=>wrap.remove();
+  card.querySelector('#closeQuote').onclick=()=>wrap.remove();card.querySelector('#editQuoteNames').onclick=()=>editDocumentNames(o,openQuotation);
   const actions=[share,saveBtn,print];actions.forEach(btn=>btn.disabled=true);
   try{
     const {canvas,blob,file}=await quoteFile(o);
@@ -2058,13 +2088,13 @@ async function openPosReceipt(o){
   const wrap=document.createElement('div');wrap.id='posReceiptOverlay';
   wrap.style.cssText='position:fixed;inset:0;z-index:20000;background:rgba(25,15,20,.72);padding:14px;overflow:auto;display:flex;align-items:flex-start;justify-content:center';
   const card=document.createElement('div');card.style.cssText='background:white;border-radius:20px;padding:14px;width:min(430px,100%);margin:14px auto';
-  card.innerHTML='<div style="font-size:20px;font-weight:900;text-align:center;margin:4px 0 12px">Sugar Canvas Receipt</div><div id="posReceiptPreview" style="text-align:center">Preparing receipt…</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px"><button id="sharePosReceipt">Share / Email</button><button id="savePosReceipt" class="secondary">Save Receipt</button><button id="printPosReceipt" class="secondary">Print / Save PDF</button><button id="closePosReceipt" class="secondary">Close</button></div>';
+  card.innerHTML='<div style="font-size:20px;font-weight:900;text-align:center;margin:4px 0 12px">Sugar Canvas Receipt</div><div id="posReceiptPreview" style="text-align:center">Preparing receipt…</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px"><button id="sharePosReceipt">Share / Email</button><button id="savePosReceipt" class="secondary">Save Receipt</button><button id="printPosReceipt" class="secondary">Print / Save PDF</button><button id="closePosReceipt" class="secondary">Close</button><button id="editReceiptNames" class="secondary" style="grid-column:1/-1">Edit item descriptions</button></div>';
   wrap.appendChild(card);document.body.appendChild(wrap);
   const {canvas}=await posReceiptFile(o);canvas.style.cssText='width:100%;height:auto;border:1px solid #eee;border-radius:8px';const prev=document.getElementById('posReceiptPreview');prev.innerHTML='';prev.appendChild(canvas);
   document.getElementById('sharePosReceipt').onclick=()=>sharePosReceipt(o);
   document.getElementById('savePosReceipt').onclick=()=>savePosReceipt(o);
   document.getElementById('printPosReceipt').onclick=()=>printPosReceipt(o);
-  document.getElementById('closePosReceipt').onclick=()=>wrap.remove();
+  document.getElementById('closePosReceipt').onclick=()=>wrap.remove();document.getElementById('editReceiptNames').onclick=()=>editDocumentNames(o,openPosReceipt);
 }
 
 function completeSelectedOrder(){
