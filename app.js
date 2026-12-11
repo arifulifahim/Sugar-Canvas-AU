@@ -7,7 +7,7 @@ function titleItem(v){return String(v||'').toLowerCase().replace(/\b\w/g,c=>c.to
 function uid(){return 'ph_'+crypto.randomUUID()}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {device_id:uid(),last_sync:'Never',business:{name:'Sugar Canvas AU',abn:'',address:'',email:'',phone:'',payid:'',facebook_url:'https://www.facebook.com/sugarcanvas.au',instagram_url:'https://www.instagram.com/sugarcanvas.au',gst_registered:false},recipes:[],ingredients:[],suppliers:[],purchases:[],packaging:[],customers:[],orders:[],donut_menu:{bomboloni:{4:22,6:30,8:38,10:46},ring_glazed:{4:16,6:20,8:27},ring_cinnamon:{4:17,6:21,8:27},ring_assorted:{4:19,6:26,8:34,10:42},premium_assorted:{6:37,8:48,12:70},premium_single:{mango_passion:6.5,coffee_caramel:6.5,strawberry:6,blueberry:6}},changes:{customers:{},orders:{},purchases:{}},seasonal_menus:[],seasonalDirty:false,cakeDraft:{addons:[],customAddons:[]},donutDraft:{customItems:[],mixedPieces:[],boxes:[]},premium_donut_menu:{},donut_world:{},brownieDraft:{customItems:[]},orderCart:{active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0},lan:{server:'',token:'',device_id:'',device_name:''}}}
-const APP_VERSION='98.0.0';
+const APP_VERSION='99.0.0';
 let S=load();migratePhoneOrderReferences();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];
 if(S.orderCart.active&&S.orderCart.items.length===0){
   S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};
@@ -1939,7 +1939,17 @@ function editDocumentNames(o,reopen){
   const {wrap,card}=seasonalModal('Edit customer-facing descriptions','<p class="small">These names appear on the quotation and invoice on this phone. Recipe names, prices and costs do not change.</p><div id="documentNameRows"></div><button id="documentNameSave">Save descriptions</button><button id="documentNameCancel" class="secondary">Cancel</button>');
   wrap.style.zIndex='30000';
   const container=card.querySelector('#documentNameRows');
-  rows.forEach((row,i)=>{const label=document.createElement('label');label.textContent='Item '+(i+1);const input=document.createElement('input');input.type='text';input.maxLength=100;input.value=row.document_name;label.appendChild(input);container.appendChild(label)});
+  container.style.cssText='display:flex;flex-direction:column;gap:14px;margin:16px 0 20px;min-width:0';
+  rows.forEach((row,i)=>{
+    const label=document.createElement('label');label.style.cssText='display:flex;flex-direction:column;gap:6px;min-width:0;margin:0';
+    const caption=document.createElement('span');caption.textContent='Item '+(i+1);caption.style.cssText='font-size:14px;font-weight:700;color:#38232d';
+    const input=document.createElement('input');input.type='text';input.maxLength=100;input.value=row.document_name;
+    input.style.cssText='display:block;width:100%;min-width:0;box-sizing:border-box;padding:12px;border:1px solid #e7b7cd;border-radius:10px;background:#fff7fa;color:#38232d;font-size:16px;min-height:46px';
+    label.append(caption,input);container.appendChild(label);
+  });
+  const saveButton=card.querySelector('#documentNameSave'),cancelButton=card.querySelector('#documentNameCancel');
+  saveButton.style.cssText='display:block;width:100%;box-sizing:border-box;margin:0 0 10px;min-height:46px';
+  cancelButton.style.cssText='display:block;width:100%;box-sizing:border-box;margin:0;min-height:46px';
   card.querySelector('#documentNameCancel').onclick=()=>wrap.remove();
   card.querySelector('#documentNameSave').onclick=()=>{const names={};const inputs=[...container.querySelectorAll('input')];if(inputs.some(x=>!x.value.trim())){alert('Enter a description for every item.');return;}rows.forEach((row,i)=>names[i]={original:row.document_original,name:inputs[i].value.trim()});try{localStorage.setItem('sugar_canvas_document_names:'+orderKey(o),JSON.stringify(names));}catch(e){alert('Could not save descriptions: '+e.message);return;}wrap.remove();reopen(o);};
 }
