@@ -7,7 +7,7 @@ function titleItem(v){return String(v||'').toLowerCase().replace(/\b\w/g,c=>c.to
 function uid(){return 'ph_'+crypto.randomUUID()}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {device_id:uid(),last_sync:'Never',business:{name:'Sugar Canvas AU',abn:'',address:'',email:'',phone:'',payid:'',facebook_url:'https://www.facebook.com/sugarcanvas.au',instagram_url:'https://www.instagram.com/sugarcanvas.au',gst_registered:false},recipes:[],ingredients:[],suppliers:[],purchases:[],packaging:[],customers:[],orders:[],donut_menu:{bomboloni:{4:22,6:30,8:38,10:46},ring_glazed:{4:16,6:20,8:27},ring_cinnamon:{4:17,6:21,8:27},ring_assorted:{4:19,6:26,8:34,10:42},premium_assorted:{6:37,8:48,12:70},premium_single:{mango_passion:6.5,coffee_caramel:6.5,strawberry:6,blueberry:6}},changes:{customers:{},orders:{},purchases:{}},seasonal_menus:[],seasonalDirty:false,cakeDraft:{addons:[],customAddons:[]},donutDraft:{customItems:[],mixedPieces:[],boxes:[]},premium_donut_menu:{},donut_world:{},brownieDraft:{customItems:[]},orderCart:{active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0},lan:{server:'',token:'',device_id:'',device_name:''}}}
-const APP_VERSION='99.0.0';
+const APP_VERSION='100.0.0';
 let S=load();migratePhoneOrderReferences();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];
 if(S.orderCart.active&&S.orderCart.items.length===0){
   S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};
@@ -1603,33 +1603,57 @@ function openOrderDetail(id){
 
 function confirmQuotationFromDetail(o){
   if(!o)return;
-  ensureQuotationNumber(o);
-  const minRequired=minimumConfirmDeposit(Number(o.price||0),Number(o.cost||o.base_cost||0));
-  const alreadyPaid=Math.max(0,Number(o.deposit||0));
-  const needed=Math.max(0,minRequired-alreadyPaid);
-  const amountText=prompt('Payment received now ($)\nMinimum additional payment needed: '+money(needed),needed>0?String(needed.toFixed(2)):'0');
-  if(amountText===null)return;
-  const amount=Number(String(amountText).replace('$','').replace(',','').trim());
-  if(!Number.isFinite(amount)||amount<0){alert('Enter a valid payment amount.');return}
-  const newPaid=alreadyPaid+amount;
-  if(newPaid+0.001<minRequired){
-    alert('Payment is still below the minimum required to confirm this order.\n\nMinimum total deposit: '+money(minRequired));
-    return;
+  const key=orderKey(o),revision=o.modified_at||'',totalCents=Math.round(Number(o.price||0)*100),paidCents=Math.round(Math.max(0,Number(o.deposit||0))*100);
+  const minRequired=minimumConfirmDeposit(totalCents/100,Number(o.cost||o.base_cost||0));
+  const needed=Math.max(0,Math.round(minRequired*100)-paidCents);
+  const remaining=Math.max(0,totalCents-paidCents);
+  const {wrap,card}=seasonalModal('Record Payment & Confirm Order',
+    '<div class="price-card"><div><span>Order total</span><b>'+money(totalCents/100)+'</b></div><div><span>Already paid</span><b>'+money(paidCents/100)+'</b></div><div><span>Suggested additional deposit</span><b>'+money(needed/100)+'</b></div></div>'+
+    '<label style="margin-top:16px">Payment received now ($)<input id="confirmPayAmount" type="number" inputmode="decimal" min="0" max="'+(remaining/100).toFixed(2)+'" step="0.01" placeholder="Enter actual amount"></label>'+
+    '<label>Payment method<select id="confirmPayMethod"><option>Bank Transfer</option><option>PayID</option><option>Cash</option><option>Card</option><option>Other</option></select></label>'+
+    '<div class="price-card" style="margin:12px 0"><div><span>Balance after payment</span><b id="confirmPayBalance">'+money(remaining/100)+'</b></div></div>'+
+    '<div id="confirmPayWarning" style="display:none;background:#fff4df;color:#704800;padding:12px;border-radius:12px;margin:12px 0"></div>'+
+    '<div id="confirmPayError" role="alert" style="color:#a01644;margin:8px 0"></div>'+
+    '<button id="confirmPaySubmit" type="button" style="width:100%;margin-bottom:10px" disabled>Confirm Order</button><button id="confirmPayCancel" class="secondary" type="button" style="width:100%">Cancel</button>');
+  const input=card.querySelector('#confirmPayAmount'),method=card.querySelector('#confirmPayMethod'),submit=card.querySelector('#confirmPaySubmit'),warning=card.querySelector('#confirmPayWarning'),error=card.querySelector('#confirmPayError');
+  let busy=false;
+  function amountCents(){
+    const raw=input.value.trim(),n=Number(raw);
+    if(!raw||!Number.isFinite(n)||n<0||Math.abs(n*100-Math.round(n*100))>0.00001)return null;
+    const cents=Math.round(n*100);return cents<=remaining?cents:null;
   }
-  const method=(prompt('Payment method','Bank Transfer')||'').trim()||'Bank Transfer';
-  o.deposit=Number(newPaid.toFixed(2));
-  o.payments=Array.isArray(o.payments)?o.payments:[];
-  if(amount>0)o.payments.push({id:uid(),date:todayIso(),amount:Number(amount.toFixed(2)),method,note:'Recorded on phone when quotation confirmed'});
-  o.status='Confirmed';
-  o.workflow_status='Confirmed';
-  o.confirmed_date=o.confirmed_date||todayIso();
-  ensureQuotationNumber(o);
-  o.modified_at=nowIso();
-  markOrder(o);
-  localStorage.setItem(KEY,JSON.stringify(S));
-  save();
-  alert('Order confirmed.\n\nOrder / quotation number: '+o.order_no+'\nInvoice number will be separate when an invoice is created.');
-  openOrderDetail(orderKey(o));
+  function refresh(){
+    const cents=amountCents(),valid=cents!==null,short=valid&&cents<needed;
+    card.querySelector('#confirmPayBalance').textContent=money((remaining-(valid?cents:0))/100);
+    warning.style.display=short?'block':'none';
+    warning.textContent=short?'Payment is '+money((needed-cents)/100)+' below the suggested deposit. You may still confirm this order; the unpaid balance will remain due.':'';
+    error.textContent=!valid&&input.value.trim()?'Enter a valid amount between $0.00 and '+money(remaining/100)+'.':'';
+    method.disabled=valid&&cents===0;
+    submit.textContent=short?'Confirm With Lower Deposit':'Confirm Order';
+    submit.disabled=busy||!valid;
+  }
+  input.addEventListener('input',refresh);
+  card.querySelector('#confirmPayCancel').onclick=()=>wrap.remove();
+  submit.onclick=()=>{
+    const cents=amountCents();if(busy||cents===null)return;
+    const current=findOrder(key);
+    if(!current||current!==o||(current.modified_at||'')!==revision||String(current.workflow_status||current.status||'').toLowerCase()!=='quotation'){
+      error.textContent='This order has changed. Close and reopen it before recording payment.';submit.disabled=true;return;
+    }
+    busy=true;refresh();
+    try{
+      backupOrders('before confirming quotation');
+      ensureQuotationNumber(o);
+      o.deposit=(paidCents+cents)/100;
+      o.payments=Array.isArray(o.payments)?o.payments:[];
+      if(cents>0)o.payments.push({id:uid(),date:todayIso(),amount:cents/100,method:method.value,note:'Recorded on phone when quotation confirmed'});
+      if(cents<needed){o.deposit_override=true;o.deposit_override_at=nowIso();o.deposit_override_required=minRequired;}
+      o.status='Confirmed';o.workflow_status='Confirmed';o.confirmed_date=o.confirmed_date||todayIso();
+      o.modified_at=nowIso();markOrder(o);save();
+      wrap.remove();openOrderDetail(orderKey(o));
+    }catch(e){error.textContent='Could not finish saving: '+e.message+'. Check the order before retrying.';submit.disabled=true;}
+  };
+  refresh();
 }
 function liveCustomerForOrder(o){
   const rows=S.customers||[];
