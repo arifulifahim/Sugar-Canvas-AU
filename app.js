@@ -7,7 +7,7 @@ function titleItem(v){return String(v||'').toLowerCase().replace(/\b\w/g,c=>c.to
 function uid(){return 'ph_'+crypto.randomUUID()}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {device_id:uid(),last_sync:'Never',business:{name:'Sugar Canvas AU',abn:'',address:'',email:'',phone:'',payid:'',facebook_url:'https://www.facebook.com/sugarcanvas.au',instagram_url:'https://www.instagram.com/sugarcanvas.au',gst_registered:false},recipes:[],ingredients:[],suppliers:[],purchases:[],packaging:[],customers:[],orders:[],donut_menu:{bomboloni:{4:22,6:30,8:38,10:46},ring_glazed:{4:16,6:20,8:27},ring_cinnamon:{4:17,6:21,8:27},ring_assorted:{4:19,6:26,8:34,10:42},premium_assorted:{6:37,8:48,12:70},premium_single:{mango_passion:6.5,coffee_caramel:6.5,strawberry:6,blueberry:6}},changes:{customers:{},orders:{},purchases:{}},seasonal_menus:[],seasonalDirty:false,cakeDraft:{addons:[],customAddons:[]},donutDraft:{customItems:[],mixedPieces:[],boxes:[]},premium_donut_menu:{},donut_world:{},brownieDraft:{customItems:[]},orderCart:{active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0},lan:{server:'',token:'',device_id:'',device_name:''}}}
-const APP_VERSION='102.0.0';
+const APP_VERSION='103.0.0';
 let S=load();migratePhoneOrderReferences();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];
 if(S.orderCart.active&&S.orderCart.items.length===0){
   S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};
@@ -1228,12 +1228,31 @@ function openMixedDonutPieceDialog(){
 }
 function syncDonutQtyOptions(preferred){
   const sel=document.getElementById('donutQty');if(!sel)return;
-  const kind=document.getElementById('donutKind')?.value||'bomboloni';
-  const allowed=kind==='none'?[4]:(kind==='mixed_assorted'?[4,6,8,10,12]:donutAllowedQty(kind));
-  const want=Number(preferred||sel.value||allowed[0]);
+  const kind=document.getElementById('donutKind')?.value||'none';
+  const allowed=[...new Set([4,6,8,9,10,12,...donutAllowedQty(kind)])].sort((a,b)=>a-b);
+  const want=String(preferred||sel.value||4);
   sel.innerHTML='';
   allowed.forEach(q=>{const o=document.createElement('option');o.value=String(q);o.textContent=String(q);sel.appendChild(o)});
-  sel.value=String(allowed.includes(want)?want:allowed[0]);
+  const custom=document.createElement('option');custom.value='custom';custom.textContent='Custom quantity';sel.appendChild(custom);
+  sel.value=want==='custom'||allowed.includes(Number(want))?want:'4';
+  refreshDonutBoxFields();
+}
+function donutSelectedQty(){
+  const sel=document.getElementById('donutQty');
+  const raw=sel.value==='custom'?document.getElementById('donutCustomQty').value:sel.value;
+  const q=Number(raw);return Number.isSafeInteger(q)&&q>0?q:0;
+}
+function refreshDonutBoxFields(){
+  const kind=document.getElementById('donutKind').value,q=donutSelectedQty();
+  const custom=document.getElementById('donutCustomQtyWrap'),price=document.getElementById('donutBoxPriceWrap');
+  custom.style.display=document.getElementById('donutQty').value==='custom'?'block':'none';
+  const manual=kind!=='none'&&kind!=='custom'&&kind!=='mixed_assorted'&&q>0&&!(donutMenuBasePrice(kind,q)>0);
+  price.style.display=manual?'block':'none';
+}
+function donutCurrentPrice(kind,q){
+  const menu=donutMenuBasePrice(kind,q);if(menu>0)return menu;
+  const raw=document.getElementById('donutBoxPrice').value.trim(),n=Number(raw);
+  return raw&&Number.isFinite(n)&&n>0?Math.round(n*100)/100:0;
 }
 function donutMenuBasePrice(kind,qty){
   if(/^premium_(mango_passion|coffee_caramel|strawberry|blueberry)$/.test(kind)){
@@ -1265,13 +1284,13 @@ function donutBoxLabel(kind,qty,mixedPieces){
 function currentDonutBox(){
   const kind=document.getElementById('donutKind').value;
   if(!kind||kind==='none'||kind==='custom')return null;
-  const qty=Number(document.getElementById('donutQty').value||0);
+  const qty=donutSelectedQty();
   const mixed=[...(S.donutDraft?.mixedPieces||[])];
   if(kind==='mixed_assorted'){
     if(mixed.length<4)return null;
     return {id:uid(),kind,qty:mixed.length,price:mixedDonutTotal(),label:donutBoxLabel(kind,mixed.length,mixed),mixedPieces:mixed};
   }
-  const price=donutMenuBasePrice(kind,qty);
+  const price=donutCurrentPrice(kind,qty);
   if(!(qty>0)||!(price>0))return null;
   return {id:uid(),kind,qty,price,label:donutBoxLabel(kind,qty,[]),mixedPieces:[]};
 }
@@ -1293,12 +1312,13 @@ function addCurrentDonutBox(){
   S.donutDraft.boxes.push(b);
   S.donutDraft.mixedPieces=[];
   document.getElementById('donutKind').value='none';
-  syncDonutQtyOptions();
+  document.getElementById('donutBoxPrice').value='';document.getElementById('donutCustomQty').value='';
+  syncDonutQtyOptions(4);
   renderMixedDonutPieces();renderDonutBoxes();localStorage.setItem(KEY,JSON.stringify(S));donutCalc();
 }
 function donutCalc(){
-  const k=document.getElementById('donutKind').value,q=Number(document.getElementById('donutQty').value||0);
-  const currentBase=(k==='none'||k==='custom')?0:(k==='mixed_assorted'?mixedDonutTotal():donutMenuBasePrice(k,q));
+  const k=document.getElementById('donutKind').value,q=donutSelectedQty();refreshDonutBoxFields();
+  const currentBase=(k==='none'||k==='custom')?0:(k==='mixed_assorted'?mixedDonutTotal():donutCurrentPrice(k,q));
   const boxesBase=savedDonutBoxesTotal();
   const base=boxesBase+currentBase;
   const custom=donutCustomTotal();
@@ -1311,21 +1331,26 @@ function donutCalc(){
   document.getElementById('donutPrice').textContent=money(total);
   return {base,custom,delivery,total};
 }
-document.getElementById('donutKind').addEventListener('change',()=>{syncDonutQtyOptions();donutCalc()});
-document.getElementById('donutQty').addEventListener('change',donutCalc);
+const donutQtyLabel=document.getElementById('donutQty').closest('label');
+donutQtyLabel.insertAdjacentHTML('afterend','<label id="donutCustomQtyWrap" style="display:none">Custom number of donuts<input id="donutCustomQty" type="number" min="1" step="1" inputmode="numeric" placeholder="Enter pieces"></label><label id="donutBoxPriceWrap" style="display:none">Selling price for this box ($)<input id="donutBoxPrice" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="No saved menu price — enter box price"></label>');
+document.getElementById('donutKind').addEventListener('change',()=>{document.getElementById('donutBoxPrice').value='';syncDonutQtyOptions();donutCalc()});
+document.getElementById('donutQty').addEventListener('change',()=>{document.getElementById('donutBoxPrice').value='';donutCalc()});
+document.getElementById('donutCustomQty').addEventListener('input',()=>{document.getElementById('donutBoxPrice').value='';donutCalc()});
+document.getElementById('donutBoxPrice').addEventListener('input',donutCalc);
 document.getElementById('donutDeliveryCharge').addEventListener('input',donutCalc);
 document.getElementById('donutDeliveryNeeded').addEventListener('change',()=>{updateDeliveryVisibility('donut');donutCalc()});
 function saveDonut(status){
   const customer=document.getElementById('donutCustomer').value;
   const customerRecord=selectedCustomerFromSelect('donutCustomer');
   if(!customer){alert('Choose customer.');return}
-  const kind=document.getElementById('donutKind').value,q=Number(document.getElementById('donutQty').value||0);
+  const kind=document.getElementById('donutKind').value,q=donutSelectedQty();
   const calc=donutCalc(),names=donutMenuNames();
   const customItems=[...(S.donutDraft?.customItems||[])];
   if(kind==='custom'&&!customItems.length){alert('Add at least one Custom Item / Extra for a custom donut quotation.');return}
   const mixedPieces=[...(S.donutDraft?.mixedPieces||[])];
   const savedBoxes=[...(S.donutDraft?.boxes||[])];
   const pendingBox=currentDonutBox();
+  if(kind!=='none'&&kind!=='custom'&&!pendingBox){alert('Complete the current box or choose no box before saving. Enter a valid quantity and box price where required.');return;}
   const effectiveBoxes=pendingBox?[...savedBoxes,pendingBox]:savedBoxes;
   if(kind==='mixed_assorted'&&mixedPieces.length>0&&mixedPieces.length<4){alert('Add at least 4 donuts to the mixed assorted box.');return}
   if(!effectiveBoxes.length&&kind!=='custom'){alert('Add at least one donut box.');return}
