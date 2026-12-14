@@ -7,7 +7,7 @@ function titleItem(v){return String(v||'').toLowerCase().replace(/\b\w/g,c=>c.to
 function uid(){return 'ph_'+crypto.randomUUID()}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {device_id:uid(),last_sync:'Never',business:{name:'Sugar Canvas AU',abn:'',address:'',email:'',phone:'',payid:'',facebook_url:'https://www.facebook.com/sugarcanvas.au',instagram_url:'https://www.instagram.com/sugarcanvas.au',gst_registered:false},recipes:[],ingredients:[],suppliers:[],purchases:[],packaging:[],customers:[],orders:[],donut_menu:{bomboloni:{4:22,6:30,8:38,10:46},ring_glazed:{4:16,6:20,8:27},ring_cinnamon:{4:17,6:21,8:27},ring_assorted:{4:19,6:26,8:34,10:42},premium_assorted:{6:37,8:48,12:70},premium_single:{mango_passion:6.5,coffee_caramel:6.5,strawberry:6,blueberry:6}},changes:{customers:{},orders:{},purchases:{}},seasonal_menus:[],seasonalDirty:false,cakeDraft:{addons:[],customAddons:[]},donutDraft:{customItems:[],mixedPieces:[],boxes:[]},premium_donut_menu:{},donut_world:{},brownieDraft:{customItems:[]},orderCart:{active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0},lan:{server:'',token:'',device_id:'',device_name:''}}}
-const APP_VERSION='104.0.0';
+const APP_VERSION='105.0.0';
 let S=load();migratePhoneOrderReferences();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];
 if(S.orderCart.active&&S.orderCart.items.length===0){
   S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};
@@ -30,7 +30,7 @@ function applyLaptopSnapshot(p,clearChanges=true){if(p?.reference_range){const r
   const byCid=new Map(S.customers.map(c=>[c.phone_sync_id||c.id,c]));(p.customers||[]).forEach(c=>{const id=c.phone_sync_id||c.id;if(!changedCustomers.has(id)){const norm=x=>String(x||'').trim().replace(/\s+/g,' ').toLowerCase();for(const [key,local] of byCid){if(key!==id&&!changedCustomers.has(key)&&(local.id===c.id||(local.auto_created&&norm(local.name)===norm(c.name))))byCid.delete(key);}byCid.set(id,c);}});S.customers=[...byCid.values()];
   const byOid=new Map(),unidentified=[];
   S.latestLaptopOrderIds=(p.orders||[]).map(orderKey).filter(Boolean);
-  S.orderReviewCopies=(p.orders||[]).filter(o=>changedOrders.has(orderKey(o)));
+  S.orderReviewCopies=(p.orders||[]).filter(o=>changedOrders.has(orderKey(o)));S.customerReviewCopies=JSON.parse(JSON.stringify(p.customers||[]));
 
   const remoteByDb=new Map((p.orders||[]).filter(o=>o.id).map(o=>[String(o.id),o]));
   for(const original of S.orders||[]){
@@ -2689,6 +2689,44 @@ function syncQueueRows(){
   if(S.seasonalDirty)rows.push({group:'Seasonal menus',id:'seasonal',title:'Seasonal menu changes',detail:(S.seasonal_menus||[]).map(m=>m.name).filter(Boolean).join(', ')});
   return rows;
 }
+function openCustomerRecoveryReview(){
+  const norm=x=>String(x||'').trim().replace(/\s+/g,' ').toLowerCase();
+  const {wrap,card}=seasonalModal('Review pending customers','<p class="small">Use the laptop record only after comparing details. The original phone change is saved in a recovery copy. No laptop customer is deleted.</p><div id="customerReviewRows"></div><button id="customerReviewClose" class="secondary" style="width:100%">Close</button>');
+  const list=card.querySelector('#customerReviewRows');
+  for(const [id,c] of Object.entries(S.changes.customers||{})){
+    const remote=(S.customerReviewCopies||[]).filter(r=>[r.phone_sync_id,r.id].includes(id)||norm(r.name)===norm(c.name)&&norm(c.name));
+    const d=document.createElement('div');d.className='card';const h=document.createElement('b');h.textContent=c.name||c.business_name||id;d.appendChild(h);
+    const describe=r=>['name','business_name','phone','email','address','social','note','abn','contact_person','billing_address','delivery_address','po_reference','customer_type','flagged'].map(k=>k+': '+String(r[k]??'')).join('\n');
+    const p=document.createElement('p');p.style.whiteSpace='pre-wrap';p.textContent='PHONE\n'+describe(c);d.appendChild(p);
+    if(!remote.length){const msg=document.createElement('p');msg.textContent='No matching laptop customer in the last snapshot. Sync again; do not discard this change.';d.appendChild(msg);}
+    for(const r of remote){
+      const target=r.phone_sync_id||r.id;if(!target)continue;
+      const p=document.createElement('p');p.style.whiteSpace='pre-wrap';p.textContent='LAPTOP\n'+describe(r);d.appendChild(p);
+      const btn=document.createElement('button');btn.textContent='Use this laptop customer';d.appendChild(btn);
+      btn.onclick=()=>{
+        if(!confirm('Keep the selected laptop customer details? The pending phone copy will be archived, not sent. No laptop records will be deleted.'))return;
+        if(S.changes.customers[id]?.customer_change_id!==c.customer_change_id){alert('This customer changed. Reopen review.');return;}
+        try{
+          backupOrders('before customer conflict resolution');
+          const before=JSON.stringify(S);
+          const archiveKey='sugar_customer_review_'+Date.now()+'_'+uid();
+          localStorage.setItem(archiveKey,JSON.stringify({phone:c,laptop:r,resolved_at:nowIso()}));
+          try{
+            delete S.changes.customers[id];
+            S.customers=(S.customers||[]).filter(x=>![id,target].includes(x.phone_sync_id||x.id));
+            S.customers.push(JSON.parse(JSON.stringify(r)));
+            S.customerSyncConflicts=(S.customerSyncConflicts||[]).filter(x=>x.id!==id);
+            localStorage.setItem(KEY,JSON.stringify(S));
+          }catch(e){S=JSON.parse(before);throw e;}
+          wrap.remove();renderAll();openCustomerRecoveryReview();
+        }catch(e){alert('Recovery not completed: '+e.message);}
+      };
+    }
+    list.appendChild(d);
+  }
+  if(!list.children.length)list.textContent='No customer changes waiting.';
+  card.querySelector('#customerReviewClose').onclick=()=>wrap.remove();
+}
 function showPendingSyncQueue(){
   const rows=syncQueueRows();
   const {wrap,card}=seasonalModal('Waiting to sync — '+rows.length,'<p class="small">Changes remain here until the laptop acknowledges them.</p><div id="pendingSyncRows"></div><button id="pendingSyncNow" style="width:100%;margin:12px 0">Sync Now</button><button id="pendingSyncClose" class="secondary" style="width:100%">Close</button>');
@@ -2701,6 +2739,8 @@ function showPendingSyncQueue(){
   }
   const conflicts=[...(S.orderSyncConflicts||[]),...(S.customerSyncConflicts||[]),...(S.purchaseSyncConflicts||[]),...(S.seasonalSyncConflict?[S.seasonalSyncConflict]:[])];
   for(const c of conflicts){const p=document.createElement('p');p.style.color='#a01644';p.textContent='Needs review: '+(typeof c==='string'?c:[c.reference||c.id||'',c.reason||c.message||'Conflict'].filter(Boolean).join(' — '));list.appendChild(p);}
+  const customerReview=document.createElement('button');customerReview.className='secondary';customerReview.style.cssText='width:100%;margin-bottom:8px';customerReview.textContent='Review customer conflicts';customerReview.onclick=()=>{wrap.remove();openCustomerRecoveryReview();};if(Object.keys(S.changes.customers||{}).length)card.querySelector('#pendingSyncNow').before(customerReview);
+  const orderReview=document.createElement('button');orderReview.className='secondary';orderReview.style.cssText='width:100%;margin-bottom:8px';orderReview.textContent='Review order conflicts';orderReview.onclick=()=>{wrap.remove();reviewOrderBtn.click();};if(Object.keys(S.changes.orders||{}).length)card.querySelector('#pendingSyncNow').before(orderReview);
   card.querySelector('#pendingSyncClose').onclick=()=>wrap.remove();
   card.querySelector('#pendingSyncNow').onclick=()=>{wrap.remove();document.getElementById('syncNow').click();};
 }
