@@ -7,7 +7,7 @@ function titleItem(v){return String(v||'').toLowerCase().replace(/\b\w/g,c=>c.to
 function uid(){return 'ph_'+crypto.randomUUID()}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {device_id:uid(),last_sync:'Never',business:{name:'Sugar Canvas AU',abn:'',address:'',email:'',phone:'',payid:'',facebook_url:'https://www.facebook.com/sugarcanvas.au',instagram_url:'https://www.instagram.com/sugarcanvas.au',gst_registered:false},recipes:[],ingredients:[],suppliers:[],purchases:[],packaging:[],customers:[],orders:[],donut_menu:{bomboloni:{4:22,6:30,8:38,10:46},ring_glazed:{4:16,6:20,8:27},ring_cinnamon:{4:17,6:21,8:27},ring_assorted:{4:19,6:26,8:34,10:42},premium_assorted:{6:37,8:48,12:70},premium_single:{mango_passion:6.5,coffee_caramel:6.5,strawberry:6,blueberry:6}},changes:{customers:{},orders:{},purchases:{}},seasonal_menus:[],seasonalDirty:false,cakeDraft:{addons:[],customAddons:[]},donutDraft:{customItems:[],mixedPieces:[],boxes:[]},premium_donut_menu:{},donut_world:{},brownieDraft:{customItems:[]},orderCart:{active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0},lan:{server:'',token:'',device_id:'',device_name:''}}}
-const APP_VERSION='105.0.0';
+const APP_VERSION='106.0.0';
 let S=load();migratePhoneOrderReferences();ensurePhoneCustomerIds();if(!S.ingredients)S.ingredients=[];if(!S.suppliers)S.suppliers=[];if(!S.finance_payment_methods)S.finance_payment_methods=[{id:'',name:'Cash',type:'Cash'}];if(!S.purchases)S.purchases=[];if(!S.changes.purchases)S.changes.purchases={};if(!Array.isArray(S.seasonal_menus))S.seasonal_menus=[];if(typeof S.seasonalDirty!=='boolean')S.seasonalDirty=false;if(!S.cakeDraft)S.cakeDraft={addons:[],customAddons:[]};if(!S.donutDraft)S.donutDraft={customItems:[],mixedPieces:[],boxes:[]};if(!Array.isArray(S.donutDraft.customItems))S.donutDraft.customItems=[];if(!Array.isArray(S.donutDraft.mixedPieces))S.donutDraft.mixedPieces=[];if(!Array.isArray(S.donutDraft.boxes))S.donutDraft.boxes=[];if(!S.premium_donut_menu)S.premium_donut_menu={};if(!S.donut_world)S.donut_world={};if(!S.brownieDraft)S.brownieDraft={customItems:[]};if(!Array.isArray(S.brownieDraft.customItems))S.brownieDraft.customItems=[];if(!S.orderCart)S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};if(!Array.isArray(S.orderCart.items))S.orderCart.items=[];
 if(S.orderCart.active&&S.orderCart.items.length===0){
   S.orderCart={active:false,customer:'',customer_key:'',items:[],date:'',delivery_needed:false,delivery_charge:0,deposit:0};
@@ -1591,6 +1591,9 @@ function openOrderDetail(id){
     String(o.payment_state||'').toLowerCase()==='paid in full'
   ) && Math.max(0,Number(o.price||0)-Number(o.deposit||0))<=0.01;
   box.innerHTML=html;
+  if(['quotation','confirmed'].includes(String(o.workflow_status||o.status||'').toLowerCase())&&!o.inventory_deducted){
+    const correction=document.createElement('button');correction.className='secondary';correction.style.cssText='width:100%;margin:10px 0';correction.textContent='Correct Deposit / Total Paid';correction.onclick=()=>openDepositCorrection(o);box.appendChild(correction);
+  }
   if(remaining>0.005&&!['quotation','cancelled','draft',''].includes(String(o.workflow_status||o.status||'').toLowerCase())){
     const payBtn=document.createElement('button');payBtn.textContent='Add Payment';box.appendChild(payBtn);
     payBtn.onclick=()=>{
@@ -1651,6 +1654,39 @@ function openOrderDetail(id){
   go('orderDetail');
 }
 
+function openDepositCorrection(o){
+  const key=orderKey(o),revision=o.modified_at||'',base=o.sync_revision;
+  const {wrap,card}=seasonalModal('Correct Deposit / Total Paid','<p class="small">Enter the actual total received so far, not another payment. The original payment history is retained. This does not transfer or refund money. Requires laptop V438.</p><div class="price-card"><div><span>Current recorded total</span><b>'+money(o.deposit||0)+'</b></div><div><span>Order total</span><b>'+money(o.price||0)+'</b></div></div><label style="margin-top:14px">Correct total paid ($)<input id="dcAmount" type="number" min="0" step="0.01" inputmode="decimal" value="'+Number(o.deposit||0).toFixed(2)+'"></label><label>Reason for correction<textarea id="dcReason" rows="2" placeholder="e.g. Deposit entered incorrectly"></textarea></label><div id="dcPreview" class="price-card"></div><p id="dcError" style="color:#a01644" role="alert"></p><button id="dcSave" style="width:100%;margin-bottom:10px">Save correction</button><button id="dcCancel" class="secondary" style="width:100%">Cancel</button>');
+  const amount=card.querySelector('#dcAmount'),reason=card.querySelector('#dcReason'),saveBtn=card.querySelector('#dcSave'),error=card.querySelector('#dcError');
+  const old=Math.round(Number(o.deposit||0)*100),total=Math.round(Number(o.price||0)*100);
+  const pending=!!S.changes.orders[key],verified=Number.isInteger(base)&&base>0&&!pending;
+  let busy=false;
+  function value(){const n=Number(amount.value);return amount.value.trim()&&Number.isFinite(n)&&Math.abs(n*100-Math.round(n*100))<0.00001?Math.round(n*100):null;}
+  function refresh(){const n=value(),valid=n!==null&&n>=0&&n<=total;
+    card.querySelector('#dcPreview').textContent=valid?'New balance: '+money((total-n)/100)+' • Adjustment: '+money((n-old)/100):'Enter a valid amount.';
+    error.textContent=!verified?'Sync this order successfully first. Pending or conflicting edits must be resolved before correcting payments.':'';
+    saveBtn.disabled=busy||!verified||!valid||n===old||!reason.value.trim();
+  }
+  amount.oninput=reason.oninput=refresh;
+  card.querySelector('#dcCancel').onclick=()=>wrap.remove();
+  saveBtn.onclick=()=>{
+    const n=value();if(busy||!verified||n===null||n<0||n>total||n===old||!reason.value.trim())return;
+    const current=findOrder(key);
+    if(current!==o||S.changes.orders[key]||o.sync_revision!==base||(o.modified_at||'')!==revision){error.textContent='Order changed. Close and reopen after sync.';saveBtn.disabled=true;return;}
+    busy=true;refresh();
+    try{
+      backupOrders('before deposit correction');
+      o.payments=Array.isArray(o.payments)?o.payments:[];
+      o.payments.push({id:uid(),date:todayIso(),amount:(n-old)/100,method:'Correction',note:reason.value.trim(),source:'deposit_correction',previous_deposit:old/100,corrected_deposit:n/100});
+      o.deposit=n/100;const left=(total-n)/100;
+      o.payment_state=left<=0.005?'Paid in Full':n>0?'Partially Paid':'Unpaid';
+      o.payment_status=left<=0.005?'Paid in Full':money(left)+' Remaining';
+      if(left<=0.005)o.full_payment_date=todayIso();else delete o.full_payment_date;
+      markOrder(o);save();wrap.remove();openOrderDetail(key);
+    }catch(e){error.textContent='Correction could not finish: '+e.message+'. Check the order before retrying.';saveBtn.disabled=true;}
+  };
+  refresh();
+}
 function confirmQuotationFromDetail(o){
   if(!o)return;
   const key=orderKey(o),revision=o.modified_at||'',totalCents=Math.round(Number(o.price||0)*100),paidCents=Math.round(Math.max(0,Number(o.deposit||0))*100);
