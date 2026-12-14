@@ -1,4 +1,4 @@
 {
-  "version": "104.0.0",
-  "name": "Pending sync queue and automatic order sync"
+  "version": "105.0.0",
+  "name": "Sync recovery review"
 }
